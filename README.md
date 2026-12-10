@@ -52,7 +52,7 @@ v1.5.2の再現用Core比較は`npx vite-node --script src/testing/v152-core-val
 
 ## ローカルで起動する
 
-Node.js 22.23.4を推奨します（CI固定版は `.node-version`）。修正済みLTSの22.23.4以後、24.22.1以後、26.12.1以後を各major内で許可し、ローカル検証は22.23.4で実施しています。
+Node.js 26.15.0 を推奨します（CI・配布ビルドの固定版は `.node-version`）。[2026年12月のセキュリティ更新](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)を適用した 22.24.0、24.24.0、26.15.0 以降を各メジャー内で許可します。
 
 ```bash
 npm ci

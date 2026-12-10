@@ -3943,7 +3943,7 @@ v1.7.0以前の通常Save、v1.7.1以前のSession/Checkpoint/実行Replay/公�
 
 開発/ビルド用Viteは6.4.5、PostCSS経由source-map-jsは1.2.2へ更新する。開発サーバーの既定待受は127.0.0.1とし、必要時だけ明示的なhost指定でLANを有効にする。Phaser、fflate、既存ゲーム数値は変更しない。Vitest/mocker/tinypoolの成立条件付きaudit指摘は残るため、全依存の安全性やauditゼロを保証しない。
 
-Player portableには指定したNode実体を同梱する。assemblyは実行ファイルの版を検査し、22.23.4以上の22系、24.22.1以上の24系、26.12.1以上の26系の安定版だけを許可する。checkout/既存CIの基準は`.node-version`の22.23.4。OS全体のNodeを変更せず、既存ZIPも自動更新しない。最低版の引上げと同梱物更新はゲームのSchema変更とは別である。
+Player portableには指定したNode実体を同梱する。assemblyは実行ファイルの版を検査し、22.24.0以上の22系、24.24.0以上の24系、26.15.0以上の26系の安定版だけを許可する。checkout/CI・配布ビルドの固定版は`.node-version`の26.15.0。OS全体のNodeを変更せず、既存ZIPも自動更新しない。最低版の引上げと同梱物更新はゲームのSchema変更とは別である。
 
 lockでは実tarballと記載versionの不一致3件だけを整合し、Vite/source-map-js以外の不要更新を避ける。基点と同じpackage/lockの新品コピーで今回のnpm ciは成功し、元のEUSAGEは再現していない。以前の失敗原因を確定したとはしない。元checkoutでの再導入は行わない。
 

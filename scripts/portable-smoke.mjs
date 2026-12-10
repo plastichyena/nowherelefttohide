@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 /**
  * Checkout-side verification driver for a Player package.
@@ -68,19 +68,24 @@ function packageInvocation(launcher) {
   return { packageRoot, executable, cli, env: { ...process.env, ...(commit ? { NLTH_GIT_COMMIT: commit } : {}), ...(buildId ? { NLTH_BUILD_ID: buildId } : {}) } };
 }
 
-function invokeLauncher(launcher, args, { input = undefined, label = args.join(' '), allowFailure = false } = {}) {
-  const shell = launcher.toLowerCase().endsWith('.cmd');
-  const result = spawnSync(launcher, args, {
-    input,
+function invokeLauncherHelp(launcher) {
+  const label = 'Session launcher --help';
+  const windows = process.platform === 'win32';
+  if (windows && basename(launcher).toLowerCase() !== 'run-session.cmd') fail('Windows smoke requires the packaged run-session.cmd');
+  // Exercise the real wrapper using a fixed command; package paths are passed as cwd, never as shell text.
+  const executable = windows ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe') : launcher;
+  const args = windows ? ['/d', '/v:off', '/c', 'run-session.cmd', '--help'] : ['--help'];
+  const result = spawnSync(executable, args, {
+    cwd: dirname(launcher),
     encoding: 'utf8',
-    shell,
+    shell: false,
     windowsHide: true,
     maxBuffer: 64 * 1024 * 1024,
   });
   if (result.error) fail(`${label} could not start: ${result.error.message}`);
   const stdout = result.stdout ?? '';
   const stderr = result.stderr ?? '';
-  if (result.status !== 0 && !allowFailure) fail(`${label} failed with exit ${String(result.status)}\nstdout: ${stdout.slice(0, 4000)}\nstderr: ${stderr.slice(0, 4000)}`);
+  if (result.status !== 0) fail(`${label} failed with exit ${String(result.status)}\nstdout: ${stdout.slice(0, 4000)}\nstderr: ${stderr.slice(0, 4000)}`);
   return { status: result.status ?? -1, stdout, stderr };
 }
 
@@ -91,13 +96,13 @@ function invoke(launcher, args, { input = undefined, label = args.join(' '), all
   // on both operating systems.
   const packageInfo = packageInvocation(launcher);
   const command = packageInfo ? [packageInfo.executable, [packageInfo.cli, ...args], packageInfo.env, packageInfo.packageRoot] : [launcher, args, process.env, undefined];
-  const shell = packageInfo ? false : launcher.toLowerCase().endsWith('.cmd');
+  if (!packageInfo && launcher.toLowerCase().endsWith('.cmd')) fail('Windows smoke requires the complete Player package');
   const result = spawnSync(command[0], command[1], {
     input,
     encoding: 'utf8',
     env: command[2],
     cwd: command[3],
-    shell,
+    shell: false,
     windowsHide: true,
     maxBuffer: 64 * 1024 * 1024,
   });
@@ -176,7 +181,7 @@ function assertArtifact(artifactPayload, artifactPath, expectedDecisionCount, la
 }
 
 function commandSmoke(launcher, root) {
-  const launcherHelpResult = invokeLauncher(launcher, ['--help'], { label: 'Session launcher --help' });
+  const launcherHelpResult = invokeLauncherHelp(launcher);
   const help = parseJson(launcherHelpResult.stdout.trim(), 'Session launcher --help');
   assert(help.ok === true && Array.isArray(help.commands), 'Session CLI help is not machine-readable');
   for (const command of COMMANDS) assert(help.commands.includes(command), `Session CLI help omitted ${command}`);
@@ -189,7 +194,7 @@ function commandSmoke(launcher, root) {
 
   const malformedPath = join(root, 'malformed-produce-unit.json');
   writeUniqueJson(malformedPath, { type: 'ProduceUnit', facilityId: 'capital', unitType: 'police' });
-  const malformed = invokeLauncher(launcher, ['preview', ...sessionArgs(root, session), '--revision', '0', '--input', malformedPath], { allowFailure: true });
+  const malformed = invoke(launcher, ['preview', ...sessionArgs(root, session), '--revision', '0', '--input', malformedPath], { allowFailure: true });
   assert(malformed.status !== 0, 'malformed preview must fail before Core');
   assert(parseJson(malformed.stderr.trim(), 'malformed preview').code === 'invalid_action_input', 'malformed preview returned the wrong error');
   const afterMalformed = statusView(invokeJson(launcher, ['status', ...sessionArgs(root, session)]), 'status after malformed preview');
