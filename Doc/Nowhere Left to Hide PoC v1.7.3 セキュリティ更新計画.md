@@ -20,7 +20,7 @@ mainの未追跡2文書とv1.7.2の39変更・29未追跡ファイルを読み�
 
 - ブラウザ: Phaser 4.2.1 → eventemitter3 5.0.4、fflate 0.8.3。Pagesは生成済み静的JS。サーバー側Node/Viteは配布されない。
 - Player portable: `build-portable.mjs` がesbuildでSession CLIをESM化し、`assemble-portable.mjs` が**指定された実Node実行ファイル**を `runtime/node/` にコピーする。CLIはNode組込みfs/crypto/zlib等とbundle内fflateを使用。Vite/Vitest/Phaser/node_modules/npm/TypeScriptを配布しない。ZIPもNodeの `ZipFile` ではなく既存fflate/独自読取を使用し、zlib利用はgzip/gunzip/inflateRaw。Brotli・HTTP/TLS/DNSサーバー・SQLite・SEA/startup snapshot利用は確認されない。
-- ローカル実物例 `D:/private/nowherelefttohide/output/v163-portable-final-win/PORTABLE_PACKAGE.json` はApp1.6.3 / Node22.14.0。これは過去のローカル成果であり、現行配布のNode版を証明しない。
+- ローカル実物例 `<repo>/output/v163-portable-final-win/PORTABLE_PACKAGE.json` はApp1.6.3 / Node22.14.0。これは過去のローカル成果であり、現行配布のNode版を証明しない。
 - checkout CLI: `npm run session` はesbuild済みCLIを実行。`session:dev` / `sim` / 試験driverはvite-node 3.2.4 → Vite。開発・ビルドはVite6.4.3、esbuild0.25.12、Rollup4.62.5、PostCSS8.5.26 → source-map-js1.2.1。試験はVitest3.2.7 → mocker3.2.7、tinypool1.1.1等。`@types/node` / undici-typesは型定義でNode本体・実Undiciの更新にならない。
 - Vitest設定はNode環境、通常 `vitest run`。`@vitest/ui` / `@vitest/browser`、公開mockerPlugin/interceptorPlugin、APIサーバーを有効にする設定はない。ゲーム入力がtinypoolオプションに渡される経路も確認されない。
 

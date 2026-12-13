@@ -5,7 +5,7 @@
   "generationMethod": "built-in image_gen",
   "model": "not exposed by tool",
   "candidate": "facility_relief_supply_center_candidate_v1.png",
-  "originalSource": "C:/Users/tatuy/.codex/generated_images/01a0d392-ae56-7192-ab0e-87be855ee2d9/exec-9eee9c04-1b92-438b-81b8-5539b1247983.png",
+  "originalSource": "Art/reference/v1.6.6-concepts/facility_relief_supply_center_candidate_v1.png",
   "imageInputs": [],
   "visualStyleReferencesReviewed": [
     "public/assets/board/facilities/facility_simple_farm.png",

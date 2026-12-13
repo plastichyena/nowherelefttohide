@@ -23,7 +23,7 @@
     "node": "v22.14.0",
     "platform": "win32",
     "cpu": "AMD Ryzen 7 3700X 8-Core Processor             ",
-    "baseline": "D:/private/nowherelefttohide/output/v152-baseline",
+    "baseline": "<repo>/output/v152-baseline",
     "measuredAt": "2026-09-05T11:43:45.255Z",
     "traces": [
       {
@@ -1904,14 +1904,14 @@
     "measurementStage": "Intermediate implementation before final visibility and UI entity-cache improvements; final EndTurn is reported separately."
   },
   "endTurnFinal": {
-    "baseline": "D:/private/nowherelefttohide/output/v152-baseline",
-    "fixtures": "D:\\private\\nowherelefttohide\\output\\v152-validation",
+    "baseline": "<repo>/output/v152-baseline",
+    "fixtures": "<repo>\\output\\v152-validation",
     "node": "v22.14.0",
     "platform": "win32",
     "cpu": "AMD Ryzen 7 3700X 8-Core Processor             ",
     "measuredAt": "2026-09-05T12:10:10.519Z",
     "sourceHashes": {
-      "D:/private/nowherelefttohide/output/v152-baseline/src/core/engine.ts": "613b5e904254dd144ca3d3ede4859d707f7d0f546f3d00958d5eb6aa4d994df0",
+      "<repo>/output/v152-baseline/src/core/engine.ts": "613b5e904254dd144ca3d3ede4859d707f7d0f546f3d00958d5eb6aa4d994df0",
       "src/core/engine.ts": "359c017a6fc32184447b22c5604b582041712e5c6ee538f5dfb87894d27b8c46",
       "src/core/movement-query.ts": "9fb549e6032c242dff932ade3b9831547e7673d882ba7c3328c227b74acb1201",
       "src/core/terrain.ts": "19e7af561ed98192f9a60cd96b9e64cbbe07d16b306934a893376c06c542da7e",
@@ -5922,8 +5922,8 @@
     ]
   },
   "publicRegression": {
-    "baseline": "D:/private/nowherelefttohide/output/v152-baseline",
-    "fixtureDirectory": "D:\\private\\nowherelefttohide\\output\\v152-validation",
+    "baseline": "<repo>/output/v152-baseline",
+    "fixtureDirectory": "<repo>\\output\\v152-validation",
     "node": "v22.14.0",
     "checkedAt": "2026-09-05T11:48:06.186Z",
     "normalizedPublicDifferences": [

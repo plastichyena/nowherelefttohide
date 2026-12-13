@@ -652,19 +652,19 @@
         "v156": {
           "label": "v1.5.6",
           "package": {
-            "root": "D:\\private\\nowherelefttohide\\output\\v156-response-baseline-package\\nowhere-left-to-hide-ai-1.5.6-52f4127b0fbc-win-x64",
+            "root": "<repo>\\output\\v156-response-baseline-package\\nowhere-left-to-hide-ai-1.5.6-52f4127b0fbc-win-x64",
             "appVersion": "1.5.6",
             "platform": "win-x64",
             "commit": "52f4127b0fbc326371f3ba5232395731cafb0a71",
             "buildId": "52f4127b0fbc326371f3ba5232395731cafb0a71",
             "buildInfoNodeVersion": "v22.23.2",
             "bundledNodeVersion": "v22.23.2",
-            "cliPath": "D:\\private\\nowherelefttohide\\output\\v156-response-baseline-package\\nowhere-left-to-hide-ai-1.5.6-52f4127b0fbc-win-x64\\game\\dist\\portable\\session-cli.mjs",
+            "cliPath": "<repo>\\output\\v156-response-baseline-package\\nowhere-left-to-hide-ai-1.5.6-52f4127b0fbc-win-x64\\game\\dist\\portable\\session-cli.mjs",
             "cliBytes": 863639,
             "cliSha256": "759d983d23b4081090af278de3d425c32ac004eb48ab6b94833b246df9295f1a"
           },
           "operation": {
-            "sessionRoot": "D:\\private\\nowherelefttohide\\output\\v156-response-session-20260912",
+            "sessionRoot": "<repo>\\output\\v156-response-session-20260912",
             "sessionId": "response-compare-v156",
             "seed": 1,
             "config": "default (no --config, --checkpoint-interval, or other tuning flags)",
@@ -758,19 +758,19 @@
         "v157": {
           "label": "v1.5.7",
           "package": {
-            "root": "D:\\private\\nowherelefttohide\\output\\portable-player-license-check-win-20260912",
+            "root": "<repo>\\output\\portable-player-license-check-win-20260912",
             "appVersion": "1.5.7",
             "platform": "win-x64",
             "commit": "portable-license-check",
             "buildId": "portable-license-check",
             "buildInfoNodeVersion": "v22.14.0",
             "bundledNodeVersion": "v22.14.0",
-            "cliPath": "D:\\private\\nowherelefttohide\\output\\portable-player-license-check-win-20260912\\session-cli.mjs",
+            "cliPath": "<repo>\\output\\portable-player-license-check-win-20260912\\session-cli.mjs",
             "cliBytes": 935505,
             "cliSha256": "16bfdf03803a4cc1a0d21feaff0652c0986ee7ca64a7dcebdbfb765f2a9139a1"
           },
           "operation": {
-            "sessionRoot": "D:\\private\\nowherelefttohide\\output\\v157-response-session-20260912",
+            "sessionRoot": "<repo>\\output\\v157-response-session-20260912",
             "sessionId": "response-compare-v157",
             "seed": 1,
             "config": "default (no --config, --checkpoint-interval, or other tuning flags)",

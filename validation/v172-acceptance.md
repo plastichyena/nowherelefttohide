@@ -4,9 +4,9 @@
 
 ## 作業境界と保全
 
-- Worktree: `D:/private/t3-code-setup-20261001/t3-data/worktrees/nowherelefttohide/codex-nlth-v1-7-2-score`
+- Worktree: `<worktree-v1.7.2>`
 - Branch: `codex/nlth-v1-7-2-score`。HEAD / main基点: `d0b08ccaf5969c00f8d021a2e0c2ff3d880121f3`。開始時の専用treeはclean、T3 bindと単一writerを確認。
-- `D:/private/nowherelefttohide/AGENTS.md`、安定版現行仕様、v1.7.1関連要件、v1.7.2原本を参照。専用treeにはAGENTS.mdが自動コピーされていない。スコア実装に該当する専用スキルはない。ブラウザはT3 previewを使用。Computer Useの適用条件も確認したが、代替ブラウザ接続は利用不可だった。
+- `<repo>/AGENTS.md`、安定版現行仕様、v1.7.1関連要件、v1.7.2原本を参照。専用treeにはAGENTS.mdが自動コピーされていない。スコア実装に該当する専用スキルはない。ブラウザはT3 previewを使用。Computer Useの適用条件も確認したが、代替ブラウザ接続は利用不可だった。
 - 原本SHA256: `F5FD266B6FD064CF2BD37E7E90AB5D40ACEAEACD2B3E35771718CB9FAA71BC37`。許可されたDoc内コピーも同一。本文は変更しない。両要件文書は比較用として保持。
 - mainの追跡対象624ファイルをHEADのGit blobと照合: 279件はバイト一致、345件はCRLF/LFのみ、内容不一致・読取不能0。[環境記録](v172-environment.json)、[最終再照合](v172-environment-final.json)とも同じ結果。mainでの`git status`はdubious ownership拒否のため成功扱いにしない。safe.directory・権限設定を変更せず、内容照合で確認した。
 - main checkout、元要件、既存未追跡プレイレポート、他worktreeへ書き込まない。既存の報告書・証跡を削除・移動しない。追加の成果物・ログ・画面は専用tree内。commit / merge / push / 公開 / tag / release、reset / clean / 強制操作、サブエージェント・他モデル起動なし。

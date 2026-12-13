@@ -150,7 +150,7 @@
     "malformedPreviewRejectedWithoutMutation": true,
     "checkpointId": "manual-turn-001-d000001-001",
     "branchArtifact": {
-      "path": "D:\\private\\t3-code-setup-20261001\\t3-data\\worktrees\\nowherelefttohide\\codex-nlth-v1-7-3-security\\output\\v173-security\\portable-sessions\\command-branch-artifact",
+      "path": "<worktree-v1.7.3>\\output\\v173-security\\portable-sessions\\command-branch-artifact",
       "manifestHash": "1ee6adc3921b1e4890562111df6daa6c619a9c2c51067f5bfb7e1c11045272d5",
       "decisionCount": 1,
       "acceptedActionCount": 1

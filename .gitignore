@@ -1,12 +1,6 @@
-# Share only the project instructions and the four agent profiles.
+# Local agent settings and profiles. Shared guidance lives in AGENTS.md.
 /.agents/
-/.codex/*
-!/.codex/agents/
-/.codex/agents/*
-!/.codex/agents/astra-high.toml
-!/.codex/agents/sol-high.toml
-!/.codex/agents/terra-xhigh.toml
-!/.codex/agents/luna-max.toml
+/.codex/
 .codex-remote-attachments/
 
 # Safe delete archive
