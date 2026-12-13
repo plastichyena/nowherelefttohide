@@ -3,12 +3,13 @@
 ## PoC 現行仕様
 
 - ステータス: 現行正本
-- 現行Version: v1.7.3
-- 基準日: 2026-10-29
-- 実装照合日: 2026-10-29（未公開v1.7.2スコアとセキュリティ更新をv1.7.3へ統合。現在の検証範囲は18.23と受入記録を参照）
-- 直近の反映済み変更要件: [v1.7.2終局スコア要件原本](<Nowhere Left to Hide PoC v1.7.2 終局スコア アップデート要件案.md>)。原本は内容・hashを保持し、今回の実装依頼に基づく採用条件を18.22に記録。v1.7.1確定要件も比較用として保持。
+- 現行Version: v1.7.4
+- 基準日: 2026-12-13
+- 実装照合日: 2026-12-13（盤面PNGと練習用チュートリアル。検証範囲・既知の差・未実施は18.24を参照）
+- 直近の反映済み変更要件: [v1.7.4確定要件](<Nowhere Left to Hide PoC v1.7.4 アップデート要件 確定版.md>)、[UI設計・文言](<Nowhere Left to Hide PoC v1.7.4 UI設計・文言.md>)。
+- 以前の変更要件: [v1.7.2終局スコア要件原本](<Nowhere Left to Hide PoC v1.7.2 終局スコア アップデート要件案.md>)。原本は内容・hashを保持し、今回の実装依頼に基づく採用条件を18.22に記録。v1.7.1確定要件も比較用として保持。
 
-本書は現在の実装が従う唯一の正本である。実装、テスト、ヘルプ、保存形式が本書と矛盾する場合は本書を優先する。第1〜17章と18.13〜18.23のルール説明はv1.7.3の現行仕様として整合させる。18.1〜18.12は過去版の検証履歴であり、そこに記載された旧Version・件数・性能値を現行ルールへ適用しない。現行Version境界は18.15.16、v1.7.3の検証範囲と未確認事項は18.23を参照する。18.21の試験件数・結果はv1.7.1当時の履歴であり、今回の成功へ流用しない。各詳細節の旧版検証欄は当時の履歴である。過去版の検証記録は当時の履歴である。過去の資料は現行判断には使用しない。
+本書は現在の実装が従う唯一の正本である。実装、テスト、ヘルプ、保存形式が本書と矛盾する場合は本書を優先する。第1〜17章と18.13〜18.24のルール説明はv1.7.4の現行仕様として整合させる。18.1〜18.12は過去版の検証履歴であり、そこに記載された旧Version・件数・性能値を現行ルールへ適用しない。現行Version境界は18.15.16、v1.7.4の検証範囲と未確認事項は18.24を参照する。18.21の試験件数・結果はv1.7.1当時の履歴であり、今回の成功へ流用しない。各詳細節の旧版検証欄は当時の履歴である。過去版の検証記録は当時の履歴である。過去の資料は現行判断には使用しない。
 
 ---
 
@@ -37,6 +38,8 @@
 - 51×51内陸ランダムマップを既定とし、明示的な固定モードも選べる。Oil Field／Army Base／Nuclear Power Plant／Air Base各1基を含む恒久施設28基、固定の州都・4検問所・4幹線・Horde入口
 - ランダム地形と連続する川・湖、固定モードの湾、Groundの重み付き移動、複数渡河、航空移動、Urban／Forest防御
 - Human Unit・管理施設を合成したVisionとFog of War
+- 公開Observationの盤面PNGをSession CLIの`board-image`で明示要求時に出力（14.1、18.24）
+- 本編の保存に影響しない7手順の練習ゲーム。手順のスキップ、再確認、自由練習に対応（5.0、5.5、18.24）
 - PCおよびスマートフォン縦向き
 - Police・Soldier・Riot Police・Recon Team・Special Forces・Field Artillery・Multipurpose Helicopter・IFVの熟練度、Attack Charge、移動、戦闘、待機、補給・回復、砲兵モード、航空／地上輸送・軍用ドローン
 - Pack／Screamer／Gasを含む8種Normal AI系ZombieおよびHorde ZombieのAI、施設感染、鎮圧、陥落、復旧、Human Unit損失時のReanimation
@@ -125,11 +128,13 @@ UI / Phaser / Test Agent
 
 ## 5.0 開始・シナリオ
 
-タイトルのゲームスタートからシナリオ選択へ進む。UNAは標準Configを使い、通常Seed、マップモード、詳細mapSeed／gameplaySeedを指定できる。省略モードはrandom。生成進捗・段階・試行数を表示し、キャンセルでは開始前のゲームと保存を維持する。customの不成立時は限定した補正案を承認してから再検証する（18.20）。PRHとACはcurrently unavailableと表示して無効化する。従来の調整画面はカスタムゲームとして残す。人間のUNA新規開始だけで導入文を表示する（18.19）。
+タイトルのゲームスタートからシナリオ選択へ進む。UNAは標準Configを使い、通常Seed、マップモード、詳細mapSeed／gameplaySeedを指定できる。省略モードはrandom。生成進捗・段階・試行数を表示し、キャンセルでは開始前のゲームと保存を維持する。customの不成立時は限定した補正案を承認してから再検証する（18.20）。PRHとACはcurrently unavailableと表示して無効化する。従来の調整画面はカスタムゲームとして残す。本編の人間のUNA新規開始だけで導入文を表示する（18.19）。
+
+タイトルはゲームスタート、続きから、チュートリアル、AIリプレイ観戦、ロード、オプション、ヘルプ、言語切替の順。チュートリアルは準備表示から練習へ直接進み、シナリオ選択、導入文、初回ガイドを経由しない。
 
 ## 5.1 レイアウト
 
-- スマートフォン縦向きを基準にする。390×844では、盤面上部は140 CSS px以下・最大3段、盤面高／app高は未選択で55%以上、部隊標準で45%以上。360×740、1280×720も日英で文字11px以上、幅・高さ44px以上の操作域、横はみ出しと操作UIの重なりなしを保証する。実測は18.21と受入記録を参照する。
+- スマートフォン縦向きを基準にする。390×844では、盤面上部は140 CSS px以下・最大3段、盤面高／app高は未選択で55%以上、部隊標準で45%以上。360×740、1280×720も日英で文字11px以上、幅・高さ44px以上の操作域、横はみ出しと操作UIの重なりなしを保証する。実測は18.21、18.24と各受入記録を参照する。
 - 上部はターン・フェーズ／人口ボタン／メニュー、5資源、状況チップの3段。ゲーム名とApp Versionはタイトル、ゲーム名はHelpに残す。日本語でもNowhere Left to Hideとする。
 - 4備蓄と電力需要／供給を表示する。Core Forecastの不足がある資源だけボタンの背景・枠を警告色にし、文字`!`を付ける。0も省略しない。展開内容は開始量、集約収支、終了見込み、未充足内訳である。
 - 状況チップはHordeを常時表示し、感染1人以上、Crisis／戦略警告、開始後の最終Wave進捗、保存失敗を条件付きで加える。警告は最優先の対象・事象と残警告数を表示し、内政の危機欄から全件へ到達する。同じ不足／敗北事象を二重計上しない。
@@ -183,8 +188,9 @@ UI / Phaser / Test Agent
 
 ## 5.5 ガイドとヘルプ
 
-- 初回ガイドで移動、攻撃、人口配置、ターン終了を説明する。
+- 本編の初回新規開始時のガイド（`guide:v1`）で移動、攻撃、人口配置、ターン終了を説明し、タイトルのチュートリアルを1文で案内する。既存の表示条件・ボタン・保存キーを維持する。
 - 日本語・英語の常設ヘルプを提供する。
+- タイトル・本編・練習のHelpから「チュートリアルの要点」を開ける。7手順の題・つながりと対応するHelp分類を共用文言で読み取り専用表示する。既存の12分類・あらすじは維持する。
 - 人口は盤面上の所在地から消せないこと、施設撤収時の帰還、都市過密、Army Base Workerの都市住民・避難民・徴用対象外、編成拠点制限、v1.7.0以前の通常SaveおよびAI Replay／Artifact／Session／Checkpointの非互換を説明する。
 - 道路別の次回到着（Final Wave Spawn後は新規到着停止）、未管理時の素通りリスク、都市のソフトキャップ超過受入を表示する。
 - 補給オーバーレイは常設切替を持ち、新設・移設、検問所選択、労働者配置で自動表示する。補給範囲、セクター境界、検問所半径、候補の将来範囲、建設を妨げるZombieを盤面上で識別できる。
@@ -215,7 +221,8 @@ UI / Phaser / Test Agent
 - Runtime盤面画像は`public/assets/board/`配下の256×256 px透過PNGとする。Plain／Forest／Mountain／Water、橋・Road／Urban、全17 Unit Type（砲兵2モード・ヘリ2状態でUnit PNGは19枚）、原発・空軍基地・救援物資センターを含む16 Facility TypeとCheckpoint、状態Overlay、独立obstaclesカテゴリのBarbed Wireを収録する。
 - 通常Zombieは承認済みの3体Group、Horde Zombieは同画風の12体密集Swarmとする。両AssetのComic-paintedな傷・血痕は許容するが、写実的またはこれ以上GraphicなGoreと死体表現は使用しない。
 - Policeはアメリカ風制服の5人Group、Soldierは武装した兵士の5人Group、Riot Policeは防護装備とShieldを持つ5人Group、Police Zombieは濃紺巡回制服の3人Group、Soldier Zombieは迷彩装備の5人Group、Riot Zombieは損傷した防護装備とShieldを持つ3人Group、Hunter ZombieとGas Zombieは各1体描きとする。Gas Zombieは背中のガス溜まりを持つが、常時damage領域を表さない。Army Baseは兵舎・格納庫・監視塔とフェンスで識別する。Temporary HousingはFEMA等の災害時緊急住宅を想起させるprefab／container housing群とし、軍事基地や恒久集合住宅に見せない。描画人数はTokenが表すゲーム上の人口・個体数ではない。Riot 2 Assetは`Art/reference/v1.5.0-unit-concepts/`の承認済み透過原画を使用し、Hunter Zombieは`units/unit_hunter_zombie.png`を使用する。`0.75`未満では人物数の細部に依存せず陣営色とSilhouetteで識別する。
-- TypeScriptのUI専用Asset RegistryをPathとCore Typeの唯一の対応表とし、Game Core、GameState、Save、Observation、ReplayへAsset Path、読込状態、LOD、表示Marker、Help開閉状態を含めない。BoardとBoard Legendは同じRegistryと状態Mappingを使用する。
+- 表示専用の共通Asset RegistryをPathとCore Typeの唯一の対応表とし、Game Core、GameState、Save、Observation、ReplayへAsset Path、読込状態、LOD、表示Marker、Help開閉状態を含めない。BoardとBoard Legendは同じRegistryと状態Mappingを使用する。
+- 通常盤面と盤面PNGは幾何・レイヤー・画像の対応・LOD図形・状態記号・Fogを共用する。人間用と公開用の入力変換を分離し、操作表示・文字ラベルは通常盤面に残す。AI観戦・Liveの描画は従来どおり（18.24）。
 - Runtime PNG合計は3 MiB以下とし、生成・後加工・出所・第三者Asset不使用・再生成方法を`public/assets/board/ASSET_MANIFEST.md`へ記録する。Hunterの生成Promptと後加工記録は`Art/reference/v1.5.1-hunter-concept/README.md`へ記録する。App VersionまたはBuild IDをURLへ付与してCache Bustingする。
 - ゲーム盤面を表示する前にRegistryの全Assetを一括Preloadし、Loading進捗を表示する。Missing、Load、Decode、Texture登録の失敗はAsset単位で記録し、成功済みAssetを維持したまま失敗対象だけ既存図形・文字描画へFallbackする。読込成否は操作、GameState、RNG、Save、Observationへ影響させない。
 - 描画順は`Terrain → Road → Urban → Facility Base → Facility State → Fog暗転 → Obstacle → 地上Unit → 航空Unit → 動的Overlay`とする。視界外でもTerrain、Road、Urban、施設、Checkpointを暗転して識別可能にし、Enemy Unitは描画しない。自軍Unitと選択・移動・攻撃・HP・感染・停止予測・Vision・Supply・Horde方向等の操作情報はFogより上に置く。
@@ -262,7 +269,7 @@ UI / Phaser / Test Agent
 
 ### 5.7.4 読込・互換性・性能
 
-- v1.7.3の公開Artifactを観戦し、終局snapshotを表示する。v1.7.1以前の公開Artifactは変換せず理由付き非破壊拒否する。通常Saveの限定移行とは別境界であり、未知の将来版も無条件に受理しない。
+- 対応Schemaのv1.7.3／v1.7.4の公開Artifactを観戦し、終局snapshotを表示する。v1.7.1以前の公開Artifactは変換せず理由付き非破壊拒否する。通常Saveの限定移行とは別境界であり、未知の将来版も無条件に受理しない。
 - 公開Artifact Packageを単一ZIPにまとめて出力する。AIプレイ終了後に取得でき、既存の途中記録exportも維持する。Manifest、固定Map、公開Decision / Event、必要な差分・Snapshot・Payload・lineageを自己完結させる。Private Stateや外部Sessionへの依存を含めない。
 - ZIPは端末内で読み込む。サーバーアップロード、GitHub Pages上の記録保存・配信基盤は追加しない。Pagesはゲーム本体を配信し、展開・再生はブラウザ側で行う。
 - 圧縮済み観戦ZIPの対応容量は50 MB（50,000,000 bytes）を暫定目標とする。強制的な上限ではなく、超過だけを理由に拒否しない。標準50ターン10 MB以下、圧縮1 GiB・展開4 GiBは必須要件にしない。
@@ -381,8 +388,9 @@ interface HeadlessGame {
 
 ## 6.5 Version境界
 
-- 現行の全Version値は18.15.16の一覧を正本とする。Appは1.7.3、Rules / State / Configは21.0.0、Mapは`inland-51x51-v1`／`fixed-51x51-v9`、Save Formatは28。
+- 現行の全Version値は18.15.16の一覧を正本とする。Appは1.7.4、Rules / State / Configは21.0.0、Mapは`inland-51x51-v1`／`fixed-51x51-v9`、Save Formatは28。
 - v1.7.0以前の通常Save、およびv1.7.1以前のAIデータは移行せず、現在状態・旧データを変更せずにVersion mismatchとして拒否する。v1.7.1通常Saveのみ18.22の明示移行に対応する。Map IDとSave Formatを独立に検証し、必須metadataを旧値で補わない。
+- Save Format 28の通常Saveと観戦用公開Artifactは、それぞれApp 1.7.3／1.7.4を明示許可する。ロード時に元のMap DescriptorのApp・buildを保持し、対応する組合せを検証する。実行ReplayとSession／Checkpointの照合規則は緩めない。
 - Build IDはCIではcommit SHA、ローカルではSHAとdirty状態またはlocal-unknown。乱数やゲーム結果には影響しない。Session / CheckpointはBuildを含む完全な境界を照合する。
 
 ## 6.6 Agent ObservationとAgentGame
@@ -1760,7 +1768,8 @@ ZOMBIE TURN / INFECTION
 
 ## 14.1 AI Portable Session
 
-- AI Portableは長時間の外部AIプレイをプロセス境界で継続するSession層を提供し、`new`、`status`、`step`、`preview`、`preview-batch`、`save-checkpoint`、`list-checkpoints`、`load-checkpoint`、`artifact`、`query`、`play-turn`の11コマンドをJSON CLIとして公開する。単発コマンドは復旧・非対話環境用に維持し、通常の外部AIプレイは配布版Bundled Nodeの`play-turn`を推奨する。`query`と`preview`は読み取り専用とする。
+- AI Portableは長時間の外部AIプレイをプロセス境界で継続するSession層を提供し、`new`、`status`、`step`、`preview`、`preview-batch`、`save-checkpoint`、`list-checkpoints`、`load-checkpoint`、`artifact`、`query`、`play-turn`、`board-image`の12コマンドをJSON CLIとして公開する。単発コマンドは復旧・非対話環境用に維持し、通常の外部AIプレイは配布版Bundled Nodeの`play-turn`を推奨する。`query`と`preview`は読み取り専用とする。
+- `board-image`は現在または現ターン開始時の公開盤面をPNGへ保存し、パスと画像情報だけを小さなJSONで返す。既存の操作やEndTurnに画像生成を連動させない。`--help`に`boardImage`、`query api`に`sessionBoardImage`を追加する（18.24）。
 - `play-turn`は1ターン1プロセスのJSON Lines対話を正式経路とし、読み取りQuery、純粋な1 Action Preview、1 Action、明示的closeを受ける。各Actionに現在RevisionとSession内で一意なrequestIdを必須とし、1～500 Unicode code pointの短い公開理由は任意とする。自動戦略を実行せず、明示的EndTurn成功／Game Overで終了する。EOF、idle timeout、closeは暗黙のEndTurnを行わない。
 - 有限計画は開始Revisionと最大64件のAction列を受け、各手を検証・保存して公開結果を返す。不合法、新しい可視敵、移動中断、想定外の損害、危機の発生・悪化等で残りを止める。Crisis比較は公開reason・対象ID・Severity・型付き事実の悪化方向で行い、文言変更だけでは停止しない。EndTurn成功とGame Overは状況変化より優先して終了する。
 - requestId再送は永続化済み記録から元のDecision／Revision／応答を返し、Actionを二重適用しない。同じIDで異なる内容は拒否する。照合は排他内で行い、commit後・応答前の中断も再送で回復する。
@@ -1779,7 +1788,8 @@ ZOMBIE TURN / INFECTION
 - 更新は新しいimmutable generationへPrivate／Public StateとDecisionを書き、最後にActive commitを確定する。Session単位の排他lockを使い、同時更新は状態不変で拒否し、同一hostで終了済みPIDのlockだけをstaleとして回収する。
 - 既定で5完了Turnごと、手動要求時、Game Over時にCheckpointを作る。Checkpoint／Session Schemaは`22.0.0`で、immutableな`branchBase`を必須とする。Rootはnull、子は`rootSessionId`、`parentSessionId`、`parentCheckpointId`、`baseDecision`、`baseTraceHeadHash`、`basePublicSnapshotHash`、`ancestorManifestHash`を持つ。`load-checkpoint`は新Session IDへ分岐し、親Sessionと親Checkpointを変更しない。
 - RootのDecision chainはDecision 0／ZERO_HASHから始め、子のlocal chainは`baseDecision + 1`と`baseTraceHeadHash`から始める。RootのStore Manifestは共有Payload Poolと祖先履歴範囲を定義し、子へ祖先の展開済みObservation／Decision全文を複製しない。完全Artifactは分岐点までの祖先履歴と子の履歴を必要なPayload各1回で梱包する。
-- `.git`を含まないPortable PackageでもWorkflowから注入したfull commit SHAをBuild IDとGit Commitとして固定し、別Buildまたはv1.7.0以前のSession／Checkpointを拒否する。Portable PackageはLinux／Windows x64のBundled Nodeだけで全11コマンドとJSONL `play-turn`内PreviewのSmokeを行い、公開Observation／Legal Actionsだけを使う外部AI Seed 1／7 Game Over・Artifact・Replay一致を確認する。
+- `.git`を含まないPortable PackageでもWorkflowから注入したfull commit SHAをBuild IDとGit Commitとして固定し、別Buildまたはv1.7.0以前のSession／Checkpointを拒否する。Portable PackageはLinux／Windows x64のBundled Nodeだけで全12コマンドとJSONL `play-turn`内PreviewのSmokeを行い、公開Observation／Legal Actionsだけを使う外部AI Seed 1／7 Game Over・Artifact・Replay一致を確認する。
+- Playerには`assets/board/`の全54 PNG、`ASSET_MANIFEST.md`、`SHA256.json`、ルートの`ASSETS_LICENSE.md`（盤面画像はCC BY-NC 4.0）を同梱する。Nodeと同梱物だけでオフライン出力できる構成とし、開発ソース・依存一式・fixture・ビルドツールを含めない。OS別の実施状況は18.24を参照する。
 
 ---
 
@@ -1793,7 +1803,7 @@ Linux/Windows x64のPlayer ZIPにはBundled Node、bundle化Session CLI、launch
 - `step`、`preview`、interactive／finite `play-turn`、AiSessionは同じ厳密なGameAction入力検証を使う。未知Type、余分なfield、欠落field、型不正を`invalid_action_input`で拒否し、Core・Decision・revision・RNGを変更しない。形式上正しい不合法Actionは従来どおり`accepted: false`のDecisionとして記録する。CLIの`ok: true`はcommand処理成功でありAction受理とは独立する。
 - construction filterは`facilityType: checkpoint`と`actionType: BuildConstructibleFacility`を受理し、API schema・help・CLI・AiSessionで同一集合を返す。
 - 各DecisionのimportantChangesおよびCompact Summaryの`facilityChanges`は、所有生産施設・Capital／City／Housingの意図しない健康人口減少を稼働状態が変わらなくても記録する。前後健康人口／感染者／資源別生産量と差分、算出不能理由、確認できたEvent種別を持つ。意図的なWorker配置・人口移送・編成への徴集だけの減少を除き、因果を推測しない。
-- finite planのexpectationsは`allowedNewCrisisReasonCodes`と`allowedWorsenedCrisisReasonCodes`を独立に受け付け、該当Reasonだけ停止条件から除外する。未知Reasonは入力エラー。省略・空配列は安全側の停止を維持し、別ReasonのCrisis、新規敵、未予期の損害、喪失を無効化しない。Play Turn Protocolは`1.2.0`。
+- finite planのexpectationsは`allowedNewCrisisReasonCodes`と`allowedWorsenedCrisisReasonCodes`を独立に受け付け、該当Reasonだけ停止条件から除外する。未知Reasonは入力エラー。省略・空配列は安全側の停止を維持し、別ReasonのCrisis、新規敵、未予期の損害、喪失を無効化しない。Play Turn Protocolは`1.3.0`。
 - Enemy隣接だけでは退避Moveを禁止しない。行動済み・移動モード・迎撃停止等は既存条件に従う。Attack後Moveは不可、Move後AttackはInterceptionによるCharge消費に従う。感染拠点の人口操作・感染CapitalへのTransfer制約をHelpへ明記する。編成予約は拠点ごとに未完了1件、異なる拠点は独立、Army Base無償報酬は枠を消費せず、予約Actionは共通Action予算1を消費する。
 - 安全人口の固定値はない。runway、Guaranteed Defeat、生産余力、Queueを判断基準とする。BalancedはCapitalでPolice／Riotによる無損害鎮圧を優先し、接近中の敵に対して重要拠点の守備を維持し、runwayが短い生産施設のWorkerを補充し、危険な受入はNormal／Deny／Turn Awayで抑える。Housing容量超過は計画しない。
 - `npm run session`は入力ファイル群の変更を検出したときだけbundleを再生成し、ビルド済みCLIをNodeで起動する。`session:dev`だけvite-nodeを使用する。通常起動にruntime TS変換はなく、Portableと同じSession CLI moduleを正本とする。cold build、help／new／status／query、同revision read-only 10回のmedian／p95、再buildなし、Portableとの契約一致をRelease証跡へ記録する。
@@ -1808,15 +1818,16 @@ Linux/Windows x64のPlayer ZIPにはBundled Node、bundle化Session CLI、launch
 
 # 15. 保存・復元
 
-- 人間側は新規ゲームの確定初期状態、正常に完了して次の自ターン開始までcommitしたEndTurn、確定した勝利・敗北を自動保存する。移動・攻撃・待機・内政Action途中や拒否されたEndTurnでは自動保存しない。
+- 人間の本編は新規ゲームの確定初期状態、正常に完了して次の自ターン開始までcommitしたEndTurn、確定した勝利・敗北を自動保存する。移動・攻撃・待機・内政Action途中や拒否されたEndTurnでは自動保存しない。
+- 練習ゲームは保存・取込の対象外とし、終了・再読込で破棄する。言語切替を含め、練習によって本編の保存内容・続きからの可否・ガイド既読状態・その他のlocalStorageを変更しない。
 - 手動保存で任意の確定状態を保存する。自動保存と同じローカル1枠を使い、最後に成功した保存を「続きから」で復元する。セーブコードとJSON出力は別途保管に使用する。
 - 保存中・完了・失敗、最後に成功した保存Turn、未保存の変更を表示する。保存失敗時も直前の成功情報を維持する。未保存で終了した場合は直前の成功状態へ戻る。処理中の保存は確定後に可能とし、ブラウザ終了時の保存成功には依存しない。AI Sessionは各Decision保存を維持する。
 - セーブコードはVersion、Config、Map ID、Seed、完全なGameState、チェックサムを含む。
 - 同内容をJSONファイルで入出力できる。
 - Version不一致、破損、不正Config、不変条件違反を検出し、現在状態へ適用しない。
 - ロード後は保存時Configを使う。
-- v1.7.3はGame Rules / GameState / Config `21.0.0`、Map `inland-51x51-v1`／`fixed-51x51-v9`、Save Format `28`を使う。その他のVersionは18.15.16に従う。
-- v1.7.1通常Saveは原checksum・旧Schema・Descriptorと全不変条件を検証して移行する。途中Saveは初期基準を再構成、終了済み結果は未計測として保持する。v1.7.0以前の通常Save、v1.7.1以前の実行Replay／Session／Checkpoint／公開Artifact ZIPは理由付き非破壊拒否。新規ゲームは`nowhere-left-to-hide:auto-save:v28:v173`を使い、旧autosave枠を削除・上書きしない。旧読込だけでは新枠へ自動保存しない（18.22）。
+- v1.7.4はGame Rules / GameState / Config `21.0.0`、Map `inland-51x51-v1`／`fixed-51x51-v9`、Save Format `28`を使う。その他のVersionは18.15.16に従う。
+- v1.7.1通常Saveは原checksum・旧Schema・Descriptorと全不変条件を検証して移行する。途中Saveは初期基準を再構成、終了済み結果は未計測として保持する。v1.7.0以前の通常Save、v1.7.1以前の実行Replay／Session／Checkpoint／公開Artifact ZIPは理由付き非破壊拒否。v1.7.3／v1.7.4の通常SaveはSave Format 28のまま読み込み、移行や出所の書換えは行わない。本編の自動保存は引き続き`nowhere-left-to-hide:auto-save:v28:v173`を使い、旧autosave枠を削除・上書きしない。旧読込だけでは新枠へ自動保存しない（18.22）。
 - Save28は6.1の全Stateと採点Context・終局snapshotを検証する。28恒久施設、湾・橋、Survivor、Refinery Allowance、報酬台帳、人口衛生・飢餓・感染猶予、Objective／Pack Pending、基地軍需・予約・生涯生産数、砲兵モード、航空状態・搭乗関係・軍用ドローン、Checkpoint、Wave Roster／Pending、Noise、RNG、Event、Statisticsを保持する。Forecast／Crisis／Supply／Visibility／Preview等の導出値は再計算する。新metadataを旧値で黙って補わない。
 - Artifact Schema `25.0.0`は実際のMap情報をゲーム単位で1回だけ保存し、Turn Observation Traceでは`mapId`から参照する。Public Decision Log、受理Action列、不正試行、公開Observation／Event、Metrics、Seed、公開Config、Version、Build ID、Session lineageを欠落させず、保存用lossless diffから各Decisionの前後情報を完全に読み出せるようにする。Artifactはstreamでファイル／Packageへ書き、標準出力には小さなManifestだけを返す。Player-facing Artifact／ReplayはWaveの公開人数とPending、公開Scream／Survivor救出／Checkpoint Risk等を保持するが、Rejected Counter、未確保Survivor正値、拒絶人数の由来、正確なBonus Type内訳、Hidden Noise情報を残さない。
 - Player-facing ReplayにはFoWを適用し、Browser BridgeのArtifactへ内部情報を含めない。Browser Bridge ArtifactのConfigは公開情報だけを含む。ローカル／CI Runnerの完全な検証Artifactだけが`verificationEvents`、完全Config、Internal Event列を保持し、Replay時に一致確認する。Live Observation、`query`のFull Snapshot、Browser Bridgeは完全な公開情報へ明示的にアクセスでき、公開情報を参照差分だけに制限しない。
@@ -1915,7 +1926,7 @@ Session Metricsはゲーム成績と分離し、Active Session復帰、手動／
 - Combat Noiseによる陥落拠点のID安定順再Spawn、未生成感染者保持、後続Pulse再試行、即時感染／連鎖、Hidden Spawn個体情報の非公開、最新50件の重要イベント履歴とToast集約を試験する。
 - Production UI／Agent／公開Event／ArtifactがNoiseの公開Classと公開契約で許可した静的情報だけを使い、反応Hidden EnemyのID・数・Targetを漏らさないこと。診断用の内部Pulse情報はDevelopmentだけで確認できること。
 - Scheduled Waveの規模・Timing・22 Hex Direction Zone、roster freeze、oldest-first Pending、batch分散、Spawn次Turn行動、特殊Type provenance、Turn 50後の継続、Final Pending 0かつMap上Final所属Zombie 0のVictory、非Final Zombie／感染の非ゲート化、Defeat優先、Runner 100 Turn到達の`limit_reached`分類
-- 勝利・即時敗北・原子的連鎖後の不変スコア、v1.7.3 Save28の保存・復元、v1.7.1通常Saveの限定移行、v1.7.0以前の通常Saveとv1.7.1以前の実行Replay／Session／Checkpoint／公開Artifactの非破壊拒否
+- 勝利・即時敗北・原子的連鎖後の不変スコア、v1.7.3／v1.7.4 Save28の保存・復元、v1.7.1通常Saveの限定移行、v1.7.0以前の通常Saveとv1.7.1以前の実行Replay／Session／Checkpoint／公開Artifactの非破壊拒否
 - UI数値入力とスライダー同期
 - 51×51固定Map `fixed-51x51-v9`、Reserve392 Hex、方向別22 Hex Zone、固定24施設＋Oil Field・Army Base・原発・Air Base各1基、固定湾候補・橋、選択Oil Field spur、初期Human7隊、Zombie40＋Hunter4＋Gas4＋Screamer2の決定配置・非重複・Capital距離・両基地への実LOS除外、Terrain生成順、4支線距離25を試験する。
 - Police Movement Budget 15／Soldier・Riot Police・Recon 10、Police／Riot Fuel 24・Soldier／Recon 44、通常移動Fuel 2倍、Fuel不足拒否、Hidden Enemy途中停止、発電後Round Robin補給、新Unit有償補給、死亡時Fuel喪失
@@ -1928,7 +1939,7 @@ Session Metricsはゲーム成績と分離し、Active Session復帰、手動／
 - 一般施設とCheckpointの複合状態、現在停止と停止予測、Scheduled／Final Horde Marker、Road接続方向、施設・Unit Offset
 - 全Asset成功と個別Missing／Decode／Texture登録失敗のFallback、成功Assetの維持、Loading完了、Fallback中の操作継続とState／RNG不変
 - Fog外の既知情報暗転とEnemy非表示、Layer順、Zoom`0.75`境界と最小`0.35`のLOD、全17 Unit TypeのAsset／Legend／Fallback、Army Baseの表示、日英Board Legend、現在／標準Config、電力HUD
-- 現行v1.7.3の同一Config、Map、Seed、Action列について熟練度／Charge、Riot、Hunter、Gas、Army Base、特殊Wave、Frozen Roster／Pending Spawn、fallback履歴、Wind Noise、Housing、pending Noise、感染／Reanimation（Hunter／Gasなし）、Checkpoint、Result、主要MetricsのReplay一致を確認する。
+- 現行v1.7.4の同一Config、Map、Seed、Action列について熟練度／Charge、Riot、Hunter、Gas、Army Base、特殊Wave、Frozen Roster／Pending Spawn、fallback履歴、Wind Noise、Housing、pending Noise、感染／Reanimation（Hunter／Gasなし）、Checkpoint、Result、主要MetricsのReplay一致を確認する。
 - Queue健常3PoolのFood／Civilian Goods維持費・不足順、全Build 25のCheckpoint費用と初期配置4基の無償初期化、Relocate 25、Turn Awayのwaiting限定・Action消費、deny／Turn Away CounterとNormal／Strictの拒否0、`ceil(total / 5)`、参加Directionだけのreset、Final後のCounter非加算を試験する。
 - Production UI、Agent、Bridge、公開Event、Player-facing Artifact／Replay／終了結果が基礎人数、Bonus込み確定人数、出現済み人数、Pending人数を公開しつつ、Rejected Counter生値、拒絶人数の由来、正確なType内訳、Rejected詳細Metricsを漏らさないことを試験する。
 - Police／Soldier／Riot／Hunter／Gas／Screamer Zombieの性能、Normal AI、Wave／非Wave provenance、Human Unit死亡からの生成、Screamの一度限り・公開境界、Gas爆発FIFO連鎖、同Phase行動禁止、即時感染、Victory対象を試験する。
@@ -2006,7 +2017,7 @@ Human通常1/2、Special Forces3/4、Field Artillery1、Horde4、Pack5、その�
 - Random／Balancedの同一Seed比較、決定性、JSON／CSV／通常モードのゲーム単位Artifact、`--summary-only`のコンパクト出力、失敗継続、fail-fast、Replay一致を試験する。
 - Production Buildに`window.NLTH`とAPI説明が含まれ、公開メソッド限定、通常UI／保存分離、入力拒否時の状態保持をSmoke Testする。
 - 公開Pagesでは公開Observation／Legal Actionsだけを読むブラウザ操作可能な外部Agentを使い、API発見、不正Action訂正、Seed 1と7のGame Over、Result／Artifact取得とReplayを手動E2E確認する。PagesのWorkflow成功を必須とし、個別ゲームの勝利は合格条件にしない。
-- v1.7.3 Release Validationは現行Version、旧データ拒否、人口衛生、Wave、砲兵、航空・輸送・Objective、公開Query／Preview、Session／Replay決定性を検証する。Linux／Windows PortableはBundled Nodeで全11コマンドとJSONL Preview、外部AI Seed1／7の終局・Artifact・Replay一致を確認する。Pages／Portable／200ゲーム／512 MiBは結果確認前に成功済みと扱わない。長時間Workflowを起動確認で止める場合は未確認として記録する。過去版の性能証跡は現行結果一致ゲートにしない。
+- v1.7.4 Release Validationは現行Version、旧データ拒否、人口衛生、Wave、砲兵、航空・輸送・Objective、公開Query／Preview、Session／Replay決定性を検証する。Linux／Windows PortableはBundled Nodeで全12コマンドとJSONL Preview、外部AI Seed1／7の終局・Artifact・Replay一致を確認する。Pages／Portable／200ゲーム／512 MiBは結果確認前に成功済みと扱わない。長時間Workflowを起動確認で止める場合は未確認として記録する。過去版の性能証跡は現行結果一致ゲートにしない。
 
 ---
 
@@ -2019,11 +2030,11 @@ Human通常1/2、Special Forces3/4、Field Artillery1、Horde4、Pack5、その�
 5. 局所過密費、飢餓累積・比例死亡、衛生ストレス・感染猶予、現行審査方針、基地・原発を含む電力と補給のForecastが実処理と一致する。
 6. 公開Query／Preview／Batch Preview・Crisis・Context Handoffが純粋で、FoW・内部乱数・Hidden情報の境界を守る。
 7. 18.15.16のVersion一覧に従いSave28／autosave v28:v173、Artifact25、Session／Checkpoint22を復元する。v1.7.1通常Saveだけを検証付き移行し、より古いSaveとv1.7.1以前のAI継続データ・公開Artifactは非破壊拒否する。
-8. Portable全11コマンド、9 WebMCP Tool、Live Viewer、公開ZIP観戦、Session再開・分岐、同Version Replayが機能する。
+8. Portable全12コマンド、9 WebMCP Tool、Live Viewer、公開ZIP観戦、Session再開・分岐、同Version Replayが機能する。
 9. Water・橋、17 Unit Type、16 Facility TypeとCheckpointの256×256透過PNG、個別Fallback、LOD、UI専用Registryを検証し、Runtime PNG合計3 MiB以下を守る。
 10. 変更範囲に必要な第17章・各詳細節のテストを実施し、未実行・失敗・保留と成功を区別する。GitHub Actions／Pages／Portableの成功は実結果確認後だけ記録する。ユーザー指定で長時間Workflowの確認を起動までに留めた場合は、完了結果未確認とする。
 
-以下の18.1〜18.12は、各見出しの版・日付における実装／検証履歴を原文のまま保持する。旧Versionや旧数値は現行ルールの根拠ではなく、過去の合格結果もv1.7.3の合格を意味しない。現行の詳細規則は18.13〜18.23、現行版の検証状況は18.23を参照する。
+以下の18.1〜18.12は、各見出しの版・日付における実装／検証履歴を原文のまま保持する。旧Versionや旧数値は現行ルールの根拠ではなく、過去の合格結果もv1.7.4の合格を意味しない。現行の詳細規則は18.13〜18.24、現行版の検証状況は18.24を参照する。
 
 ---
 
@@ -3255,16 +3266,16 @@ Map生成、Wave抽選、緊急着陸選択、既存Zombie AI tie-break等のGam
 
 内部ReplayはObjective、Drone発進/失効、離着陸、移動/燃料、緊急着陸、搭乗/降機、燃料移送、Cargo死亡/再アニメーションpending、終了時騒音を再現する。公開Artifact/Event/Viewerは既存の秘匿Projectionを通し、Hiddenの反応・死亡・出現待ち先を漏らさない。
 
-APP_VERSIONは1.7.3。Rules／Map／Save／Action／Agent／Observation／Bridge／Artifact／Checkpoint／Session等の現行Versionと外枠維持の理由は18.15.16に示す。
+APP_VERSIONは1.7.4。Rules／Map／Save／Action／Agent／Observation／Bridge／Artifact／Checkpoint／Session等の現行Versionと外枠維持の理由は18.15.16に示す。
 
-v1.7.0以前のSaveとv1.7.1以前のSession / Checkpoint / 公開Artifactは互換変換せず、新規v1.7.3ゲームを案内する。v1.7.1通常Saveの限定移行は18.22に従う。旧データは削除・上書きしない。`nationalGuard`の内部ID維持とは別の互換方針である。
+v1.7.0以前のSaveとv1.7.1以前のSession / Checkpoint / 公開Artifactは互換変換せず、新規v1.7.4ゲームを案内する。v1.7.1通常Saveの限定移行は18.22に従う。旧データは削除・上書きしない。`nationalGuard`の内部ID維持とは別の互換方針である。
 
 
 ### 18.15.16 確定Version・公開応答・描画
 
-| 項目 | v1.7.3 |
+| 項目 | v1.7.4 |
 | --- | --- |
-| App / Release | 1.7.3 |
+| App / Release | 1.7.4 |
 | Rules / State / Config | 21.0.0 |
 | Random / Fixed Map | inland-51x51-v1 / fixed-51x51-v9 |
 | Generator / Settings / Dedicated fallback | inland-v1 / inland-settings-v1 / inland-fallback-1 |
@@ -3276,9 +3287,10 @@ v1.7.0以前のSaveとv1.7.1以前のSession / Checkpoint / 公開Artifactは互
 | Query / AiSession | 1.7.0 / 1.5.0 |
 | Balanced / Random | 15.0.0 / 10.0.0 |
 | Play-turn | 1.3.0 |
+| 盤面PNG描画器（`BOARD_IMAGE_RENDERER_VERSION`） | 1.0.0（独立した表示用の版） |
 | Session Store / Artifact Package | 1.0.0 / 2.0.0（外枠維持、内包Schemaで互換性を検査） |
 
-実装の版定数はsrc/core/versions.tsへ集約する。採点Config・State・Result追加に伴う境界を上げ、Actionや外側Protocolは維持する。App／Descriptor／Session identity等で版を検査し、実行ReplayでもAppを照合する。通常Saveのv1.7.1明示移行だけを例外経路とし、版一致検査を一括解除しない。自動保存はv28:v173、旧枠は保持する。互換の支援範囲・拒否・未検証は18.22と受入記録に従う。
+実装の版定数は`src/core/versions.ts`へ集約する。v1.7.4で更新する既存定数はAppだけ。`SAVE28_COMPATIBLE_APP_VERSIONS`と`PUBLIC_ARTIFACT_COMPATIBLE_APP_VERSIONS`はそれぞれ1.7.3と1.7.4だけを許可し、その他のSchema・内容検証を維持する。通常Saveのv1.7.1明示移行は18.22に従う。実行ReplayではAppを照合し、Session／CheckpointはBuildを含めて照合する。自動保存は`v28:v173`、旧枠は保持する。検証範囲は18.24を参照する。
 
 Batch Previewは1～100件。CLI `preview-batch --session=ID --revision=N --input=actions.json` はAction配列、WebMCP `nlth_preview_actions` / AiSession `previewActions` は `generation` / `baseRevision` / `actions` を受ける。全件独立評価で、要求全体のRevisionが異なれば競合拒否。WebMCPは合計9ツール。
 
@@ -3919,7 +3931,7 @@ Hmaxは、初期施設数×初期施設Typeの最大workerCapacity＋初期部�
 
 ### 18.22.4 Saveの限定移行と表示
 
-v1.7.3 Save28はscoreContextと新Configを必須とし、終了結果には計測snapshotまたは理由付き未計測状態を要求する。新規データの必須欄欠落を旧版扱いで受理しない。旧版未計測・極端custom未対応・不正・保存失敗・数値0を区別する。
+v1.7.3／v1.7.4 Save28はscoreContextと新Configを必須とし、終了結果には計測snapshotまたは理由付き未計測状態を要求する。新規データの必須欄欠落を旧版扱いで受理しない。旧版未計測・極端custom未対応・不正・保存失敗・数値0を区別する。
 
 v1.7.1のSave27 / Rules20 / App1.7.1だけを原checksum・旧shape・旧Descriptorで検査し、メタデータと採点基準を明示変換してから現行のConfig/Map/不変条件検査へ通す。地図・RNG・人口・敵・資産・Event・旧統計を再生成しない。途中Saveは初期配置規則と保存Configから死亡部隊を含めたI0等を再構成し、以後の終局で採点する。終了済みSaveは旧結果を保持し`legacy_v1.7.1`未計測、遡及採点しない。識別不能・混在・破損は理由付き拒否する。
 
@@ -3949,3 +3961,58 @@ lockでは実tarballと記載versionの不一致3件だけを整合し、Vite/so
 
 Appは1.7.3、新autosaveは`nowhere-left-to-hide:auto-save:v28:v173`。通常Saveのv1.7.1限定移行は18.22のまま、未公開v1.7.2試験データへの一般互換は追加しない。旧保存枠は保持する。既存main pushによるPages公開を対象とし、GitHub Actions/CI結果の監視・待機・pollはしない。remote commit到達と実サイト反映は別々に記録する。release/tagやportable配布公開は今回の対象に含めない。
 JSON取込後の自動保存、書込失敗、手動再試行は、本文・結果・保存modal・メニューボタン・開いたメニューで同じ保存状態を表示する。書込中/失敗/未保存ではpendingを示し、成功で解除する。旧Saveの読込だけでは新保存枠に書き込まない。元担当の表示更新2箇所の限定修正を適用し、修正後55件と実ブラウザで確認した。修正前統合回帰1304成功/11skipは別入力の履歴であり、今回の限定修正後の全体回帰成功とは扱わない。
+
+## 18.24 v1.7.4 盤面PNG・練習ゲーム（2026-12-13）
+
+### 18.24.1 適用範囲
+
+Appを1.7.4へ更新する。ゲームの規則・数値・乱数・公開範囲と既存のSchema・Protocolは維持する（18.15.16）。v1.7.3の通常Saveと公開観戦ZIPをそれぞれ従来の内容検査付きで受理する。実行Replay、異なるBuildのSession／Checkpointに互換を広げない。通常盤面と画像は同じ描画要素の定義を使う。練習は既存のゲームを人間が操作し、UIだけで手順を案内する。
+
+### 18.24.2 Session CLIの盤面PNG
+
+`board-image --session=ID`は独立した読取コマンド。`--root=DIR`は既存CLIと共通。指定できるその他の引数は次のとおり。未知の引数、重複、他コマンドの引数、視点変更・Fog解除・診断指定は`invalid_cli_argument`で拒否する。
+
+| 指定 | 動作 |
+| --- | --- |
+| `--view=current`（既定） | 確定済みの現在の公開文書を描く。 |
+| `--view=turn-start` | 分岐元を含む公開履歴上で現在の公開Turnに最初に達した文書を描く。初回TurnはRevision 0。拒否されたEndTurnを区切りにせず、終局後も読める。 |
+| `--frame=full`（既定） | 全マップ。Zoom 23/60、Hex半径11.5px、LOD。 |
+| `--frame=area --center=Q,R [--radius=N]` | マップ上の整数座標を中心にHex距離N以内を完全に含む矩形。Nは3〜12の整数、既定8。Fog内も指定でき、可視性は変わらない。Zoom 1、半径30px。center、radiusはarea専用。 |
+| `--revision=N` | 現在のRevisionとの照合。過去の任意地点を指定する機能は持たない。不一致は`stale_revision`。 |
+| `--out=PATH.png` | Session保存領域外。既定はカレント基準の`output/board-images/<sessionId>/<sessionId>-r<sourceRevision>-<view>-<frame>[-q<Q>r<R>x<radius>].png`。角括弧内はareaだけ。 |
+
+読取時は短時間のSession lockで確定済みの参照を固定する。play-turn lockは取得しない。公開Map、本ターンの公開文書、必要な祖先・公開Snapshot・差分とその整合性を検査し、描画器には公開Mapと公開Observationから成る`PublicBoardFrame`だけを渡す。Private Stateの復元・ゲーム実行・予測・診断記録・欠損修復・Checkpoint作成を行わない。成功・拒否・読取異常・描画異常・書込失敗ともTurn、Decision、Revision、RNG、Event、台帳、Metrics、Checkpoint、履歴を維持する。運用上のlock履歴だけを除外する。
+
+通常盤面の未選択・補給OFFを基準とする。Terrain、Road・橋、Urban、施設・検問所の本体と状態、Fog、可視の障害物、地上・航空Unit、動的表示の順。LOD閾値0.75、施設上・スタックの配置、HPバー、警告・予告、Drone表示等を共用する。操作候補・選択・補給等の操作表示、名称・HP等の文字ラベルを除外する。記号は通常盤面の同条件で出る場合だけ描く。未所有施設の状態Overlayは公開`operationalStatus`だけ、所有施設では公開`infectedPopulation`を使う。通常画面だけが持つ未所有施設の人数を加えて表示差を埋めない。
+
+外枠は上部32pxの英数字ヘッダーと上下20px・左32pxの座標目盛、右余白12px。ヘッダーはタイトル、Turn、時点、描画元Revision、範囲、終局時の勝敗を幅に応じて省略し、Turnを優先する。目盛は全景で5刻み、範囲指定で1刻み。描画器1.0.0は固定の頂点・回転表、組込のビットマップ文字、TypeScript描画と既存のfflateを使う。出力はRGB 8bit、非インターレース、IHDR／IDAT／IENDのみ。4,194,304画素または16 MiB超は`board_image_too_large`。素材の欠落・破損・hash不一致・未対応形式は該当部分のみ図形に代替し、`asset_fallback`と素材パスを返す。
+
+通常の成功応答は標準出力に小さなJSON 1件。`ok, command, sessionId, revision, source, frame, image, coordinates, drawn, renderer, warnings, assetLicense`だけを返す。`image`は絶対パス、形式、寸法、バイト数、SHA-256、再利用有無。現在Revisionと描画元Revisionを区別し、Hexからpixelへの変換式、公開描画件数を含む。画像本体、Base64、Unit・施設ID、非公開件数は含めない。失敗時は標準エラーに`{ok:false,code,error}`、終了コード1。既存のSession・パス検証エラーに加え、ターン開始復元不可、描画失敗、書込失敗はそれぞれ`board_image_turn_start_unavailable`、`board_image_render_failed`、`board_image_write_failed`。
+
+出力はtraversal・symlinkを拒否する。同一内容は`reused: true`、別内容は`output_exists`。同じディレクトリへ排他的に作った`.pending`に書き込み、同期・close後に完成品だけを確定する。競合時に既存の宛先を置換し得るNodeのrenameを避け、上書きしないハードリンク作成と自分の一時名の解除を使う。ハードリンク非対応の出力先では書込エラーとなる。他者の一時ファイルは変更しない。
+
+### 18.24.3 チュートリアル
+
+練習条件はUNA標準Config、fixed、root Seed 1、個別Seed省略。開始・進行・終了は本編と独立する。手動・自動保存、セーブコード、JSON入出力、ロードを無効にし、理由をメニューに表示する。保存状態の点を出さない。GameState、Save、Replay、Agent、Bridgeに練習状態を持たせず、進行と表示言語の切替はメモリー内に限る。勝敗確定時は既存結果の見出しに「練習 · 」または「Practice · 」を付ける。
+
+| 順 | 題 | 完了条件 |
+| --- | --- | --- |
+| 1 | 州都と人口 | 州都を選ぶ。 |
+| 2 | 食料と労働者 | 生産施設で`AssignWorkers`が受理される。増減両方可。案内中は変更して「配置を更新」で確定する。 |
+| 3 | 電力と生産 | 同じ施設で`SetPowerSupply`の停止、稼働が順に受理される。 |
+| 4 | 衛生と感染予測 | 内政の予測欄を開く。既に開いている場合も含む。 |
+| 5 | 部隊を動かす | `Move`が受理される。 |
+| 6 | 優先順位（トリアージ） | 内政の危機欄を開く。既に開いている場合も含む。 |
+| 7 | ターンを終える | `EndTurn`が受理され次のターンを表示する。 |
+
+Controllerが操作と受理結果を案内に渡す。他の行動を禁止しない。「場所を表示」は盤面移動だけで、州都、操作可能な所有農場（なければ所有生産施設、ID順）、合法移動がある州都に最も近い味方（同距離はID順）、位置のある危機先頭項目を手順に応じて示す。4・7は対象なし。実行不能ならスキップを案内する。数値は既存画面で確認し、案内は既存の架空のゲーム内指標だけを扱う。
+
+盤面高は本編のまま。上部に標準72px以下、詳細は盤面高45%と240pxの小さい方以下の帯を重ねる。補給トグルを避け、行動・確認UIの上端を帯の下端＋8pxにする。重ね表示、Modal、シート展開中はバッジへ縮める。文字11px以上、操作域44×44px以上。詳細に「つながり」、Help参照、場所・スキップ・一覧を置き、一覧から完了済みの手順も再確認できる。言語変更で進行を保持する。完了は✓付きで通知し、タップまたは1.5秒後に進む。`aria-live="polite"`でフォーカスを移さず通知し、動きを減らす設定で点滅を止める。
+
+ガイドを閉じても練習を継続でき、バッジまたはメニューから再開できる。通常の練習終了は確認してタイトルに戻る。完了カードでは「本編を始める」でシナリオ選択、「練習を続ける」で自由練習、「タイトルへ」で終了する。練習を再読込するとタイトルに戻る。
+
+### 18.24.4 検証範囲
+
+Windows x64のソースなし展開、同梱Node、通信APIを遮断した出力、2 Seed・16条件と作業ツリーの画像一致、全12コマンド・終局・Replay一致を確認。Chromeで通常盤面の移行前後18条件、公開PNGとの6組、日英3画面サイズの練習を確認した。非公開値に由来する未所有施設の状態表示差は公開側を維持する。
+
+型検査、Webビルド、Browser Bridgeは成功。初回の横断回帰で失敗した旧案内文の期待値を確定文言に合わせ、関連83件に続いて同じ条件で全体回帰を再実行した。最終結果は154ファイルすべて合格、1,336件成功・失敗0件・日次専用11件skip。長時間専用2ファイルは別枠で未実施。既存のLinux環境が利用できず、Linux x64での配布ビルド・実行、OS間の画像一致は未検証。OS単位でのネットワーク隔離、実機、CI・公開も未実施。

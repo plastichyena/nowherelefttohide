@@ -7,7 +7,7 @@ import { SeededRng } from './rng';
 import { roadConnections } from './roads';
 import { effectiveMovementCost } from './terrain';
 import { getSectorBranchIds, isHexSuppliedByBranch } from './supply';
-import { APP_VERSION, CONFIG_VERSION, RANDOM_MAP_ID, GENERATOR_VERSION, MAP_SETTINGS_VERSION, FALLBACK_ID } from './versions';
+import { APP_VERSION, SAVE28_COMPATIBLE_APP_VERSIONS, CONFIG_VERSION, RANDOM_MAP_ID, GENERATOR_VERSION, MAP_SETTINGS_VERSION, FALLBACK_ID } from './versions';
 import type { BaseTerrain, FacilityDefinition, FixedMap, GameConfig, GameState, HexCoord, HexTile } from './types';
 
 export type MapMode = 'random' | 'fixed';
@@ -259,6 +259,11 @@ export function validateMapDescriptor(state: Pick<GameState,'map'|'mapDescriptor
   const d=state.mapDescriptor;
   if(!d||d.mode!==state.config.mapMode||d.rootSeed!==state.seed||d.mapSeed!==(state.config.mapSeed??state.seed)||d.gameplaySeed!==(state.config.gameplaySeed??state.seed))return ['invalid_map_descriptor'];
   const expected=describeMap(state.map,state.seed,state.config,d.attempt,d.fallback);
+  // Validate the complete original descriptor, including its exact build string.
+  if (SAVE28_COMPATIBLE_APP_VERSIONS.some(version => version === d.appVersion)) {
+    expected.appVersion = d.appVersion;
+    expected.build = `${d.appVersion}/${GENERATOR_VERSION}/${MAP_SETTINGS_VERSION}`;
+  }
   const errors=canonicalMapValue(d)===canonicalMapValue(expected)?[]:['map_descriptor_hash_or_config'];
   if(d.mode==='random') {
     if(!Number.isInteger(d.attempt)||d.attempt<1||d.attempt>MAP_GENERATION_LIMITS.attempts)errors.push('invalid_attempt');

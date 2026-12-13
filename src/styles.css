@@ -751,3 +751,58 @@ summary { min-height:44px; }
 .game-screen button, .game-screen summary { min-height:44px; min-width:44px; }
 .game-screen .facility-editor { display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; }
 .unit-target-confirm .artillery-preview, .unit-target-confirm .attack-preview-detail, .unit-target-confirm .move-preview-detail { max-height:min(45vh,var(--context-detail-height,45vh)); overflow:auto; }
+
+/* The guide is a board overlay. Its height never participates in the game grid. */
+.title-screen { overflow-y: auto; place-items: safe center; }
+.title-actions { gap: 6px; }
+.title-card { padding-block: 12px; }
+@media (max-height: 850px) {
+  .title-screen { padding-block: max(8px, var(--safe-top)) max(8px, var(--safe-bottom)); }
+  .title-card { padding: 0 4px; }
+  .title-mark { font-size: 32px; }
+  .title-card h1 { margin-bottom: 6px; font-size: clamp(30px, 9vw, 46px); line-height: 1.04; }
+  .title-version, .title-copy { margin: 0 auto 8px; }
+  .title-copy { line-height: 1.45; font-size: 13px; }
+  .title-status { margin-top: 6px; }
+  .title-actions .large-button { min-height: 44px; }
+}
+.practice-game .supply-toggle { width: 48px; padding: 0 1px; font-size: 11px; line-height: 1.1; }
+.practice-game .upper-overlay, .practice-game .resource-accordion-details { left: 64px; }
+.practice-game .upper-overlay p { margin-bottom: 8px; }
+[data-tutorial] { position: absolute; top: 8px; left: 8px; z-index: 11; width: min(420px, 100% - 68px);
+  max-height: min(45%, 240px); display: flex; pointer-events: none; }
+[data-tutorial] button { color: inherit; font-size: 12px; min-width: 44px; min-height: 44px;
+  border: 1px solid #35606e; border-radius: 6px; background: #193543; padding: 0 4px; }
+[data-tutorial] .tutorial-band, [data-tutorial] .tutorial-badge { pointer-events: auto; touch-action: manipulation;
+  background: #102029; border: 1px solid #77ddff; border-radius: 8px; font-size: 12px; color: #e8f0f3;
+  box-shadow: 0 3px 8px #0007; }
+[data-tutorial] .tutorial-band { padding: 5px 6px; width: 100%; min-height: 0;
+  text-align: left; line-height: 1.4; display: flex; flex-direction: column; }
+.tutorial-head { flex: none; }
+.tutorial-label { display: inline-block; font-size: 12px; color: #77ddff; font-weight: 700; margin-right: 6px; }
+.tutorial-band strong { font-size: 13px; }
+.tutorial-band .tutorial-instruction, .tutorial-hint { display: block; font-size: 12px; }
+.tutorial-hint { color: #f3c969; }
+.tutorial-head button { float: right; width: 44px; margin-left: 4px; }
+[data-tutorial] .is-done { display: block; min-height: 52px; }
+.is-done strong { color: var(--good); }
+.tutorial-why { min-height: 0; border-top: 1px solid #35606e; padding-top: 4px; margin: 4px 0;
+  overflow: auto; overscroll-behavior: contain; }
+.tutorial-why small, .tutorial-row small { display: block; font-size: 11px; color: #8fa3ad; }
+.tutorial-actions { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 4px; flex: none; }
+.tutorial-row { display: flex; align-items: center; justify-content: space-between;
+  border-top: 1px solid var(--line); padding-block: 4px; gap: 4px; font-size: 13px; }
+.tutorial-row button { flex-shrink: 0; padding-inline: 10px; }
+.tutorial-card h2 { margin-right: 38px; font-size: 20px; }
+.tutorial-complete { display: grid; gap: 8px; }
+.tutorial-target { outline: 2px solid #77ddff; outline-offset: -2px; animation: tutorial-highlight 1.2s ease-in-out infinite; }
+@keyframes tutorial-highlight { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .tutorial-target { animation: none; } }
+
+
+/* Keep the box measured for clamping independent of its eventual left inset. */
+.practice-game [data-unit-context-ui] { width: max-content; }
+.practice-game [data-unit-context-ui] button { flex-shrink: 0; }
+.practice-game .modal-backdrop { padding-top: calc(192px + var(--safe-top)); grid-template-rows: minmax(0, 1fr); }
+.practice-game .floating-card { max-height: min(100%, 600px); }
+.practice-game:has([data-modal]) [data-tutorial] { z-index: 21; }

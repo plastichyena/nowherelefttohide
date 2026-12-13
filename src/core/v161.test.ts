@@ -59,7 +59,7 @@ describe('v1.6.1 acceptance', { timeout: 30_000 }, () => {
       checkpoint: CHECKPOINT_SCHEMA_VERSION,
       map: FIXED_MAP_ID,
     }).toEqual({
-      app: '1.7.3', rules: '21.0.0', save: 28, publicSave: '28',
+      app: '1.7.4', rules: '21.0.0', save: 28, publicSave: '28',
       agent: '26.0.0', observation: '26.0.0', bridge: '26.0.0', artifact: '25.0.0',
       session: '22.0.0', checkpoint: '22.0.0', map: 'fixed-51x51-v9',
     });

@@ -1,3 +1,4 @@
+import { BOARD_IMAGE_HELP } from './board-image-help';
 import { RANDOM_MAP_ID } from '../core/versions';
 import { FIXED_MAP_ID } from '../core/map';
 import { summarizeActionResult } from '../core/action-summary';
@@ -856,6 +857,37 @@ export class SessionService {
     } catch (error) { return this.rejectWithDiagnostics(sourceSessionId, 'load-checkpoint', error); }
   }
 
+  /** No runtime restore, diagnostics, autosaves, checkpoint maintenance or guidance cache. */
+  public boardProjection(sessionId:string, view:'current'|'turn-start', expected?:number) {
+    const reader=new SessionStore(this.store.sessionsRoot,undefined,{publicReader:true});
+    return reader.readBoardProjection(sessionId,(descriptor,runBase,current,records)=>{
+      this.assertDescriptorCompatible(descriptor);
+      const revision=current.decision, turn=current.observation.turn;
+      if(expected!==undefined && revision!==expected) throw new SessionError('stale_revision',`Expected revision ${expected}, current revision is ${revision}`);
+      const map=reader.readPayload<AgentMapObservation>(runBase.fixedMap,'Fixed Map');
+      if (map.id!==current.observation.mapId || map.id!==descriptor.mapId) throw new SessionError('session_corrupt','Public map mismatch');
+      // record.turn is the public turn BEFORE its decision. Keep only the last
+      // snapshot and its bounded tail up to the first record of this turn.
+      let found=false, start=revision;
+      const tail:PublicDecisionRecord[]=[];
+      for (const record of records) {
+        if (view==='current' || found) continue;
+        if (record.turn===turn) { found=true; start=record.decision-1; continue; }
+        if (record.publicPayloadKind==='snapshot') tail.length=0;
+        tail.push(record);
+        if(tail.length>PUBLIC_SNAPSHOT_INTERVAL) throw new SessionError('public_snapshot_invalid','Snapshot interval exceeded');
+      }
+      let doc:SessionPublicDocument=current;
+      if (found) {
+        const snapshot=tail[0]?.publicPayloadKind==='snapshot'?tail.shift():undefined;
+        doc=snapshot?this.snapshotDocument(snapshot,reader):this.initialDocument(runBase,reader);
+        for(const record of tail) doc=this.applyDecisionPayload(doc,record,reader);
+      }
+      if (doc.observation.turn!==turn) throw new SessionError('board_image_turn_start_unavailable',`The public state at the start of turn ${turn} is not available in this Session's history`);
+      return {revision,sourceRevision:start,frame:{map,observation:doc.observation}};
+    });
+  }
+
   public query(sessionId: string, rawInput: SessionQueryInput): SessionQueryResult {
     try {
       if (!isObject(rawInput) || !QUERY_TARGETS.includes(rawInput.target)) throw new SessionError('invalid_query', `query target must be one of ${QUERY_TARGETS.join(', ')}`);
@@ -888,7 +920,7 @@ export class SessionService {
         );
         switch (rawInput.target) {
           case 'context-handoff': value = handoffJson(projectContextHandoff(observation, { sessionId, revision, preferredCommentLocale: loaded.descriptor.preferredCommentLocale, branchLineage: loaded.descriptor.branchBase }, this.guidanceFor(loaded).context)); break;
-          case 'api': value = { ...(clone(runtime.getApiInfo?.() ?? { unavailable: true }) as unknown as Record<string, JsonValue>), queryContract: publicQueryContract() as unknown as JsonValue, sessionPlayTurn: clone(SESSION_PLAY_TURN_CAPABILITIES) as unknown as JsonValue } as unknown as JsonValue; break;
+          case 'api': value = { ...(clone(runtime.getApiInfo?.() ?? { unavailable: true }) as unknown as Record<string, JsonValue>), queryContract: publicQueryContract() as unknown as JsonValue, sessionPlayTurn: clone(SESSION_PLAY_TURN_CAPABILITIES) as unknown as JsonValue, sessionBoardImage: clone(BOARD_IMAGE_HELP) as unknown as JsonValue } as unknown as JsonValue; break;
           case 'map': {
             const { tiles, ...mapInfo } = observation.map;
             value = { ...mapInfo, visibleTileKeys: loaded.publicState.observation.visibleTileKeys } as unknown as JsonValue;
@@ -980,8 +1012,8 @@ export class SessionService {
     return { items, total };
   }
 
-  private snapshotDocument(record: PublicDecisionRecord): SessionPublicDocument {
-    const snapshot = this.store.readPayload<SessionPublicSnapshotPayload>(record.publicPayload, `Decision ${record.decision} Snapshot`);
+  private snapshotDocument(record: PublicDecisionRecord, reader=this.store): SessionPublicDocument {
+    const snapshot = reader.readPayload<SessionPublicSnapshotPayload>(record.publicPayload, `Decision ${record.decision} Snapshot`);
     if (snapshot.kind !== 'snapshot' || snapshot.documentHash !== record.afterPublicHash || sha256Json(snapshot.document) !== snapshot.documentHash) throw new SessionError('public_snapshot_invalid', `Decision ${record.decision} Snapshot hash mismatch`);
     return clone(snapshot.document);
   }
@@ -1166,20 +1198,20 @@ export class SessionService {
     } as SessionArtifact;
   }
 
-  private initialDocument(runBase: SessionRunBase): SessionPublicDocument {
-    const snapshot = this.store.readPayload<SessionPublicSnapshotPayload>(runBase.initialPublicState, 'Initial Public Snapshot');
+  private initialDocument(runBase: SessionRunBase, reader=this.store): SessionPublicDocument {
+    const snapshot = reader.readPayload<SessionPublicSnapshotPayload>(runBase.initialPublicState, 'Initial Public Snapshot');
     if (snapshot.kind !== 'snapshot' || sha256Json(snapshot.document) !== snapshot.documentHash || snapshot.documentHash !== runBase.initialPublicHash) throw new SessionError('public_snapshot_invalid', 'Initial Public Snapshot is corrupt');
     return clone(snapshot.document);
   }
 
-  private applyDecisionPayload(before: SessionPublicDocument, record: PublicDecisionRecord): SessionPublicDocument {
+  private applyDecisionPayload(before: SessionPublicDocument, record: PublicDecisionRecord, reader=this.store): SessionPublicDocument {
     if (sha256Json(before) !== record.beforePublicHash) throw new SessionError('public_diff_invalid', `Decision ${record.decision} has the wrong public base`);
     if (record.publicPayloadKind === 'snapshot') {
-      const snapshot = this.store.readPayload<SessionPublicSnapshotPayload>(record.publicPayload, `Decision ${record.decision} Snapshot`);
+      const snapshot = reader.readPayload<SessionPublicSnapshotPayload>(record.publicPayload, `Decision ${record.decision} Snapshot`);
       if (snapshot.kind !== 'snapshot' || snapshot.documentHash !== record.afterPublicHash || sha256Json(snapshot.document) !== snapshot.documentHash) throw new SessionError('public_snapshot_invalid', `Decision ${record.decision} Snapshot hash mismatch`);
       return clone(snapshot.document);
     }
-    const diff = this.store.readPayload<SessionPublicDiffPayload>(record.publicPayload, `Decision ${record.decision} diff`);
+    const diff = reader.readPayload<SessionPublicDiffPayload>(record.publicPayload, `Decision ${record.decision} diff`);
     if (diff.kind !== 'diff' || diff.beforeDocumentHash !== record.beforePublicHash || diff.afterDocumentHash !== record.afterPublicHash) throw new SessionError('public_diff_invalid', `Decision ${record.decision} diff metadata mismatch`);
     const after = applyLosslessJsonDiff(before as unknown as JsonValue, diff.operations) as unknown as SessionPublicDocument;
     if (sha256Json(after) !== record.afterPublicHash) throw new SessionError('public_diff_invalid', `Decision ${record.decision} diff is not lossless`);

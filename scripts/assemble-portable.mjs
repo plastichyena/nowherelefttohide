@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   cpSync,
@@ -17,14 +18,14 @@ import { assertSecureNodeVersion } from './node-security-policy.mjs';
  * Assemble the distributable Player package from a checkout-side build.
  *
  * The package deliberately has no repository checkout, package.json,
- * node_modules, TypeScript, Vite, Vitest, or UI assets.  The Session CLI is
+ * node_modules, TypeScript, Vite, Vitest, or UI assets beyond board artwork.  The Session CLI is
  * bundled before this script runs and the only runtime dependency copied is
  * the Node executable itself.  Development and verification drivers stay in
  * the checkout that invokes this script.
  */
 
 const PLATFORMS = new Set(['linux-x64', 'win-x64']);
-const REQUIRED_FILES = ['PLAY_WITH_AI.md', 'LICENSE', 'THIRD_PARTY_NOTICES', 'ADDITIONAL_PERMISSIONS.md'];
+const REQUIRED_FILES = ['PLAY_WITH_AI.md', 'ASSETS_LICENSE.md', 'LICENSE', 'THIRD_PARTY_NOTICES', 'ADDITIONAL_PERMISSIONS.md'];
 
 function fail(message) {
   throw new Error(message);
@@ -210,7 +211,19 @@ function main(argv = process.argv.slice(2)) {
     const source=join(sourceRoot,file);
     if(existsSync(source)){const target=join(outputRoot,file);mkdirSync(resolve(target,'..'),{recursive:true});cpSync(source,target);}
   }
-  if (existsSync(join(sourceRoot, 'ASSETS_LICENSE.md'))) cpSync(join(sourceRoot, 'ASSETS_LICENSE.md'), join(outputRoot, 'ASSETS_LICENSE.md'));
+  const boardRoot=join(sourceRoot,'public/assets/board');
+  const boardOutput=join(outputRoot,'assets/board');
+  const expected=JSON.parse(readFileSync(join(sourceRoot,'src/render/board-hashes.json'),'utf8'));
+  const hashes={};
+  for (const [file,sha] of Object.entries(expected)) {
+    const source=join(boardRoot,file);
+    if (!/^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\.png$/u.test(file) || !lstatSync(source).isFile()) fail('Invalid board asset '+file);
+    hashes[file]=createHash('sha256').update(readFileSync(source)).digest('hex');
+    if (hashes[file]!==sha) fail('Board asset does not match the renderer: '+file);
+    cpSync(source,join(boardOutput,file));
+  }
+  cpSync(join(boardRoot,'ASSET_MANIFEST.md'),join(boardOutput,'ASSET_MANIFEST.md'));
+  writeFileSync(join(boardOutput,'SHA256.json'),JSON.stringify(hashes,null,2)+'\n');
   const licensesRoot = join(outputRoot, 'licenses');
   mkdirSync(licensesRoot, { recursive: true });
   cpSync(fflateLicenseSource, join(licensesRoot, 'fflate-LICENSE.txt'));
@@ -239,7 +252,7 @@ function main(argv = process.argv.slice(2)) {
     buildId,
     nodeVersion,
     entrypoint: platform === 'win-x64' ? '.\\run-session.cmd' : './run-session.sh',
-    licenses: ['LICENSE', 'ADDITIONAL_PERMISSIONS.md', 'licenses/fflate-LICENSE.txt', 'licenses/node-LICENSE.txt', 'THIRD_PARTY_NOTICES'],
+    licenses: ['LICENSE', 'ASSETS_LICENSE.md', 'ADDITIONAL_PERMISSIONS.md', 'licenses/fflate-LICENSE.txt', 'licenses/node-LICENSE.txt', 'THIRD_PARTY_NOTICES'],
     developmentFilesIncluded: false,
     developmentPath: 'Use the repository checkout for TypeScript drivers, UI development, and tests.',
   };

@@ -11,7 +11,7 @@ import { basename, dirname, join, resolve } from 'node:path';
  * tested without putting development dependencies back into that package.
  */
 
-const COMMANDS = ['new', 'status', 'step', 'preview', 'play-turn', 'save-checkpoint', 'list-checkpoints', 'load-checkpoint', 'query', 'artifact'];
+const COMMANDS = ['new', 'status', 'step', 'preview', 'preview-batch', 'play-turn', 'save-checkpoint', 'list-checkpoints', 'load-checkpoint', 'query', 'artifact', 'board-image'];
 const MAX_DECISIONS = 200;
 
 function fail(message) {
@@ -74,7 +74,7 @@ function invokeLauncherHelp(launcher) {
   if (windows && basename(launcher).toLowerCase() !== 'run-session.cmd') fail('Windows smoke requires the packaged run-session.cmd');
   // Exercise the real wrapper using a fixed command; package paths are passed as cwd, never as shell text.
   const executable = windows ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe') : launcher;
-  const args = windows ? ['/d', '/v:off', '/c', 'run-session.cmd', '--help'] : ['--help'];
+  const args = windows ? ['/d', '/v:off', '/c', '.\\run-session.cmd', '--help'] : ['--help'];
   const result = spawnSync(executable, args, {
     cwd: dirname(launcher),
     encoding: 'utf8',
@@ -206,6 +206,12 @@ function commandSmoke(launcher, root) {
   writeUniqueJson(previewInputPath, endTurn);
   const previewed = invokeJson(launcher, ['preview', ...sessionArgs(root, session), '--revision', String(created.revision), '--input', previewInputPath], { label: 'preview command smoke' });
   assert(previewed.ok === true && previewed.preview?.baseRevision === created.revision && previewed.preview?.legal === true, 'preview command did not return a legal revision-pinned projection');
+  const batchPath=join(root,'command-preview-batch.json');
+  writeUniqueJson(batchPath,[endTurn]);
+  const batch=invokeJson(launcher,['preview-batch',...sessionArgs(root,session),'--revision','0','--input',batchPath],{label:'preview-batch smoke'});
+  assert(batch.ok && batch.results?.length===1 && batch.results[0].preview.legal,'Batch preview failed');
+  const board=invokeJson(launcher,['board-image','--root',root,'--session',session,'--frame=area','--center=25,25','--revision=0','--out='+root+'-board.png'],{label:'board-image smoke'});
+  assert(board.ok && board.image.bytes>0 && !board.warnings.length && board.revision===0,'Board image failed');
   const queryFilterPath = join(root, 'command-query-filter.json');
   writeUniqueJson(queryFilterPath, { actionType: 'EndTurn' });
   const filtered = invokeJson(launcher, ['query', ...sessionArgs(root, session), '--target', 'legal-actions', '--revision', String(created.revision), '--input', queryFilterPath, '--page-size', '500'], { label: 'query filter command smoke' });

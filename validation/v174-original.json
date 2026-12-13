@@ -1,0 +1,123 @@
+{
+  "commit": "69178c4e3385d3dea2a257c4e61cd6aeda3ac414",
+  "seed": 42,
+  "versions": {
+    "APP_VERSION": "1.7.3",
+    "GAME_RULES_VERSION": "21.0.0",
+    "CONFIG_VERSION": "21.0.0",
+    "STATE_VERSION": "21.0.0",
+    "SAVE_FORMAT_NUMBER": 28,
+    "SAVE_FORMAT_VERSION": "28",
+    "AGENT_API_VERSION": "26.0.0",
+    "OBSERVATION_API_VERSION": "26.0.0",
+    "BRIDGE_API_VERSION": "26.0.0",
+    "ARTIFACT_SCHEMA_VERSION": "25.0.0",
+    "CHECKPOINT_SCHEMA_VERSION": "22.0.0",
+    "BALANCED_AGENT_VERSION": "15.0.0",
+    "RANDOM_AGENT_VERSION": "10.0.0",
+    "RANDOM_MAP_ID": "inland-51x51-v1",
+    "GENERATOR_VERSION": "inland-v1",
+    "MAP_SETTINGS_VERSION": "inland-settings-v1",
+    "FALLBACK_ID": "inland-fallback-1",
+    "SESSION_SCHEMA_VERSION": "22.0.0",
+    "ACTION_SCHEMA_VERSION": "4.0.0",
+    "QUERY_SCHEMA_VERSION": "1.7.0",
+    "SUMMARY_SCHEMA_VERSION": "2.0.0",
+    "AI_SESSION_CONTRACT_VERSION": "1.5.0",
+    "SESSION_STORE_SCHEMA_VERSION": "1.0.0",
+    "SESSION_ARTIFACT_PACKAGE_VERSION": "2.0.0",
+    "PLAY_TURN_PROTOCOL_VERSION": "1.3.0"
+  },
+  "cases": [
+    {
+      "name": "ongoing",
+      "actions": [
+        {
+          "type": "EndTurn"
+        },
+        {
+          "type": "EndTurn"
+        },
+        {
+          "type": "EndTurn"
+        }
+      ],
+      "path": "src/testing/fixtures/v173-ongoing.json.gz",
+      "sha256": "17a015890a0859f5e0ae3cbd97481e2d3c7b8a6263eae21d3ba6de4784707db6",
+      "formats": {
+        "autosave": "ecedfbf56e0532be77fe264c082519dee85141dde68176145d95605c559f308e",
+        "code": "ecedfbf56e0532be77fe264c082519dee85141dde68176145d95605c559f308e",
+        "json": "0f93786328c06213e0d027034e99fccdbce7155aa871f803f271ed9ca035ab93"
+      }
+    },
+    {
+      "name": "lost",
+      "actions": [
+        {
+          "type": "Wait",
+          "unitId": "missing"
+        },
+        {
+          "type": "Wait",
+          "unitId": "police-1"
+        },
+        {
+          "type": "EndTurn"
+        }
+      ],
+      "path": "src/testing/fixtures/v173-lost.json.gz",
+      "sha256": "8f4a7f1d52209216c9bcb10bb1375924bdbadeeb24c536e7dedcf04172eefa34",
+      "formats": {
+        "autosave": "54ed107341164bd5012c4e24dae0bc7b6e0563b0aa51c6dbc4aa07e1bf42afec",
+        "code": "54ed107341164bd5012c4e24dae0bc7b6e0563b0aa51c6dbc4aa07e1bf42afec",
+        "json": "5805390ade9fbf929764de9c2dc92ea7a0fe979aec8b8481071a8efef39c95e3"
+      }
+    },
+    {
+      "name": "won",
+      "actions": [
+        {
+          "type": "Wait",
+          "unitId": "missing"
+        },
+        {
+          "type": "Wait",
+          "unitId": "police-1"
+        },
+        {
+          "type": "Attack",
+          "attackerId": "national-guard-1",
+          "targetId": "horde-zombie-5"
+        }
+      ],
+      "path": "src/testing/fixtures/v173-won.json.gz",
+      "sha256": "7fb50cc0a02cd7925f59581599f0c7665172c5ccddf394ac527f9fe2c154777b",
+      "formats": {
+        "autosave": "28a7a96733220fc5039fbfa9a64b1f9de4e8a0d1bbf621813895e2f41bf9fc58",
+        "code": "28a7a96733220fc5039fbfa9a64b1f9de4e8a0d1bbf621813895e2f41bf9fc58",
+        "json": "6600c50684e02d373dcfac12f13b9acc2f58ad9484fbe596e389725b69f8ef0e"
+      }
+    },
+    {
+      "name": "public",
+      "path": "src/replay/fixtures/v173-public.zip",
+      "actions": [
+        {
+          "type": "Wait",
+          "unitId": "missing"
+        },
+        {
+          "type": "Wait",
+          "unitId": "police-1"
+        },
+        {
+          "type": "Attack",
+          "attackerId": "national-guard-1",
+          "targetId": "horde-zombie-5"
+        }
+      ],
+      "sha256": "c451bfb76069d78f140e2987fbebac7e9097f293dec79a38e5882a5860aa00bd",
+      "checkpoint": "final-turn-002-d000003"
+    }
+  ]
+}

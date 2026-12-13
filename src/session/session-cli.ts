@@ -1,3 +1,5 @@
+import { imageRequest, writeBoardImage, type ImageRequest } from './board-image';
+import { BOARD_IMAGE_HELP } from './board-image-help';
 import { ACTION_RESPONSE_SEMANTICS, ACTION_PLAY_GUIDANCE } from '../agent/action-input';
 import { RULES_V163 } from '../core/rules-v163';
 import { CONTEXT_HANDOFF_LIMITS } from './context-handoff';
@@ -26,6 +28,7 @@ import { assertSafeOutputPath, createSafePathRoot, ensureSafeOutputDirectory } f
 
 interface ParsedCli {
   command: SessionCommand;
+  image?: ImageRequest;
   root: string;
   sessionId?: string;
   newSessionId?: string;
@@ -49,12 +52,12 @@ interface ParsedCli {
 }
 
 export interface SessionCliDependencies {
-  createService(root: string): SessionService;
+  createService(root: string, publicReader?:boolean): SessionService;
   readStdin(): string;
 }
 
 const COMMANDS = new Set<SessionCommand>([
-  'new', 'status', 'step', 'preview', 'preview-batch', 'play-turn', 'save-checkpoint', 'list-checkpoints', 'load-checkpoint', 'query', 'artifact',
+  'new', 'status', 'step', 'preview', 'preview-batch', 'play-turn', 'save-checkpoint', 'list-checkpoints', 'load-checkpoint', 'query', 'artifact', 'board-image',
 ]);
 
 function integer(value: string, name: string, minimum: number): number {
@@ -79,8 +82,26 @@ export function parseSessionCliArgs(argv: readonly string[]): ParsedCli {
   const command = remaining.shift() as SessionCommand | undefined;
   if (!command || !COMMANDS.has(command)) throw new SessionError('invalid_cli_command', `Expected one of: ${[...COMMANDS].join(', ')}`);
   const parsed: ParsedCli = { command, root: 'output/sessions' };
+  const imageOptions=new Map<string,string>();
   while (remaining.length > 0) {
     const argument = remaining.shift()!;
+    if (command==='board-image') {
+      const option=argument.split('=',1)[0];
+      if(!['--view','--frame','--center','--radius','--session','--root','--revision','--out'].includes(option) || imageOptions.has(option)) {
+        throw new SessionError('invalid_cli_argument', option+' is not valid for board-image');
+      }
+      const input=readOption(argument,option,remaining)!;
+      imageOptions.set(option,input);
+      if(option==='--session') parsed.sessionId=input;
+      if(option==='--root') parsed.root=input;
+      if(option==='--revision') parsed.revision=integer(input,option,0);
+      if(option==='--out') {
+        if(!input.endsWith('.png')) throw new SessionError('invalid_cli_argument','--out must end with .png');
+        if(input.split(/[\\/]+/u).includes('..') || (process.platform==='win32' && input.replace(/^[A-Za-z]:/u,'').includes(':'))) throw new SessionError('unsafe_path','Invalid board image path');
+        parsed.outputPath=input;
+      }
+      continue;
+    }
     let value: string | null;
     if ((value = readOption(argument, '--root', remaining)) !== null) parsed.root = value;
     else if ((value = readOption(argument, '--session', remaining)) !== null) parsed.sessionId = value;
@@ -109,6 +130,7 @@ export function parseSessionCliArgs(argv: readonly string[]): ParsedCli {
     else if ((value = readOption(argument, '--idle-timeout-ms', remaining)) !== null) parsed.idleTimeoutMs = integer(value, '--idle-timeout-ms', 100);
     else throw new SessionError('invalid_cli_argument', `Unknown option: ${argument}`);
   }
+  if(command==='board-image') parsed.image=imageRequest(imageOptions);
   if (command !== 'new' && !parsed.sessionId) throw new SessionError('invalid_cli_argument', `${command} requires --session`);
   if (command === 'load-checkpoint' && (!parsed.checkpointId || !parsed.newSessionId)) {
     throw new SessionError('invalid_cli_argument', 'load-checkpoint requires --checkpoint and --new-session-id');
@@ -122,9 +144,9 @@ export function parseSessionCliArgs(argv: readonly string[]): ParsedCli {
 
 function defaultDependencies(): SessionCliDependencies {
   return {
-    createService: (root) => {
+    createService: (root,publicReader=false) => {
       const identity = resolveSessionIdentity();
-      return new SessionService(new SessionStore(root), createAgentSessionGameFactory(identity.buildId), identity);
+      return new SessionService(new SessionStore(root,undefined,{publicReader}), createAgentSessionGameFactory(identity.buildId), identity);
     },
     readStdin: () => readFileSync(0, 'utf8'),
   };
@@ -177,6 +199,7 @@ export function sessionCliHelp(): Record<string, unknown> {
     contextHandoff: { guidance: RULES_V163.en.handoff, limits: CONTEXT_HANDOFF_LIMITS, query: 'query --session=my-game --target=context-handoff --revision=N', locale: 'Keep human-facing comments and decisionSummary in preferredCommentLocale for the whole Session.' },
     rulesV163: RULES_V163.en,
     commands: [...COMMANDS],
+    boardImage: BOARD_IMAGE_HELP,
     artifact: { default: 'ZIP only', output: '--out=PATH.zip uses the exact path; --out=PATH appends .zip', keepDirectory: '--keep-directory also writes the same entries to the path without final .zip', response: 'artifactPath = replayZipPath = finalized ZIP; artifactDirectoryPath = null unless explicitly retained', failure: 'Never overwrites. Incomplete output stays at .partial and is reported as failure.' },
     playTurn: {
       ...SESSION_PLAY_TURN_CAPABILITIES,
@@ -202,10 +225,14 @@ export function executeSessionCommand(
   argv: readonly string[],
   dependencies: SessionCliDependencies = defaultDependencies(),
 ): Record<string, unknown> {
-  if (argv.length === 0 || argv.includes('--help')) return sessionCliHelp();
+  if (argv.length === 0 || (argv[0]!=='board-image' && argv.includes('--help'))) return sessionCliHelp();
   const parsed = parseSessionCliArgs(argv);
-  const service = dependencies.createService(resolve(parsed.root));
+  const service = dependencies.createService(resolve(parsed.root),parsed.command==='board-image');
   switch (parsed.command) {
+    case 'board-image': {
+      const projection = service.boardProjection(parsed.sessionId!,parsed.image!.view,parsed.revision);
+      return writeBoardImage(parsed.sessionId!,parsed.root,parsed.image!,projection,parsed.outputPath);
+    }
     case 'new': {
       const status = service.newSession({
         sessionId: parsed.sessionId,
@@ -422,6 +449,7 @@ if (entry && import.meta.url === pathToFileURL(entry).href) {
     process.exitCode = await runSessionCli();
   } catch (error) {
     const payload = publicError(error);
+    if(process.argv[2]==='board-image') delete payload.details;
     process.stderr.write(`${JSON.stringify(payload)}\n`);
     process.exitCode = 1;
   }

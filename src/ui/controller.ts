@@ -1,3 +1,5 @@
+import { beginTutorial, reduceTutorial, steps, tutorialTarget, type Tutorial, type TutorialEvent } from './tutorial';
+import { tutorialAnnouncement, tutorialMarkup, tutorialMenu, tutorialModal, type TutorialModal } from './tutorialView';
 import { mergeDisplayAlerts, compactCrisisText } from './status';
 import { renderTerminalScore } from './terminalScore';
 import { humanNames, localizeHumanReferences } from './displayNames';
@@ -2897,6 +2899,12 @@ export class GameUiController {
   private readonly handleGlobalKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape' || this.screen !== 'game' || this.root.querySelector('[data-modal]')) return;
     event.preventDefault();
+    if (this.tutorialDetails) {
+      this.tutorialDetails = false;
+      this.refreshTutorial();
+      this.root.querySelector<HTMLElement>('[data-action="tutorial-details"]')?.focus({preventScroll:true});
+      return;
+    }
     if (this.resourceAccordion || this.upperOverlay) {
       this.upperOverlay = null;
       this.resourceAccordion = null;
@@ -3131,7 +3139,149 @@ export class GameUiController {
     return context;
   }
 
+  private tutorial: Tutorial | null = null;
+  private tutorialDetails = false;
+  private tutorialTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private startTutorial(): void {
+    const { seed, config } = resolveScenario({ scenarioId: 'una', mapMode: 'fixed', seed: 1 });
+    const status = this.root.querySelector('.title-status');
+    if (status) status.textContent = this.translator()('tutorial.preparing');
+    this.root.querySelectorAll<HTMLButtonElement>('.title-actions button').forEach(b => { b.disabled = true; });
+    this.tutorial = beginTutorial();
+    void this.startGame(seed, config);
+  }
+
+  private tutorialLocation(): HexCoord | undefined {
+    if (!this.tutorial || !this.state) return;
+    const step = steps[this.tutorial.index];
+    if (step === 'priority') {
+      const alert = this.queryDisplayCrisis().alerts[0];
+      if (!alert) return;
+      const {q, r} = alert.publicFacts;
+      if (typeof q === 'number' && typeof r === 'number') return { q, r };
+      const target = crisisEntityTarget(alert);
+      if (!target) return;
+      if (target.kind === 'facility') return this.state.facilities.find(f => f.id === target.id)?.position;
+      if (target.kind === 'checkpoint') return this.state.checkpoints.find(c => c.id === target.id)?.position;
+      return this.queryPublicUnit(target.id)?.position;
+    }
+    return tutorialTarget(step, this.state, ['workers','power','move'].includes(step) ? this.legalActions() : []);
+  }
+
+  private showTutorialModal(kind: TutorialModal): void {
+    this.dismissModal();
+    this.closeUpperOverlay();
+    this.root.insertAdjacentHTML('beforeend', tutorialModal(this.translator(), this.tutorial, kind));
+    this.refreshTutorial();
+  }
+
+  private tutorialAction(action: string, element: HTMLElement): void {
+    if (action === 'tutorial' && this.screen === 'title' && !this.tutorial) return this.startTutorial();
+    if (action === 'tutorial-recap') return this.showTutorialModal('recap');
+    if (!this.tutorial) return;
+    switch (action) {
+      case 'tutorial-details':
+        this.tutorialDetails = !this.tutorialDetails;
+        this.refreshTutorial();
+        this.root.querySelector<HTMLElement>('[data-action="tutorial-details"]')?.focus({preventScroll:true});
+        return;
+      case 'tutorial-focus': {
+        const position = this.tutorialLocation();
+        if (position) this.boardScene?.focusHex(position);
+        this.tutorialDetails = false;
+        this.refreshTutorial();
+        return;
+      }
+      case 'tutorial-badge':
+        if (this.tutorial.guide === 'closed') return this.showTutorialModal('resume');
+        if (this.tutorial.guide === 'complete') return;
+        this.dismissModal();
+        this.closeUpperOverlay();
+        if (this.sheetState === 'expanded') this.sheetState = this.selection ? 'standard' : 'collapsed';
+        this.updateView();
+        return;
+      case 'tutorial-skip': return this.refreshTutorial({type:'skip'});
+      case 'tutorial-advance': return this.refreshTutorial({type:'advance'});
+      case 'tutorial-list': return this.showTutorialModal('list');
+      case 'tutorial-leave': return this.showTutorialModal('leave');
+      case 'tutorial-title': return this.showTitle();
+      case 'tutorial-start': this.showTitle(); return this.beginNewGame();
+      case 'tutorial-cancel': this.dismissModal(); return this.refreshTutorial();
+      case 'tutorial-close':
+      case 'tutorial-resume':
+      case 'tutorial-jump':
+        this.dismissModal();
+        this.closeUpperOverlay();
+        this.refreshTutorial(action === 'tutorial-jump' ? {type:'jump',index:Number(element.dataset.index)}
+          : {type:action === 'tutorial-close'?'close':'resume'});
+    }
+  }
+
+  private refreshTutorial(event?: TutorialEvent): void {
+    const mount = this.root.querySelector<HTMLElement>('[data-tutorial]');
+    if (!this.tutorial || !this.state || !mount) return;
+    const previous = this.tutorial;
+    let next = event ? reduceTutorial(previous, event) : previous;
+    const step = steps[next.index];
+    if (step === 'capital' && this.selection?.kind === 'facility') {
+      const selected = this.selection.id;
+      if (this.state.facilities.some(f => f.id === selected && f.type === 'capital')) {
+        next = reduceTutorial(next, {type:'capital'});
+      }
+    } else if (this.navMode === 'domestic' && (step === 'health' || step === 'priority')) {
+      const section = step === 'health' ? 'forecast' : 'crisis';
+      if (this.root.querySelector(`[data-action="toggle-overview"][data-section="${section}"][aria-expanded="true"]`)) {
+        next = reduceTutorial(next, {type:section});
+      }
+    }
+    this.tutorial = next;
+    if (previous !== next) {
+      clearTimeout(this.tutorialTimer);
+      this.tutorialDetails = false;
+      if (next.guide === 'complete' && !this.state.gameOver) return this.showTutorialModal('complete');
+      if (next.done && next.guide === 'open') {
+        this.tutorialTimer = setTimeout(() => this.refreshTutorial({type:'advance'}), 1500);
+      }
+    }
+    const compact = Boolean(this.upperOverlay || this.resourceAccordion || this.root.querySelector('[data-modal]') || this.sheetState === 'expanded');
+    if (compact) this.tutorialDetails = false;
+    const t = this.translator();
+    const target = this.tutorialLocation();
+    const unavailable = !target && ['capital','workers','power','move'].includes(step);
+    const html = tutorialMarkup(t, next, compact, this.tutorialDetails, !!target, unavailable);
+    // Keep live region and focus stable on unrelated UI redraws.
+    if (this.tutorialHtml !== html || !mount.childElementCount) {
+      mount.innerHTML = html;
+      this.tutorialHtml = html;
+    }
+    const live = this.root.querySelector('[data-tutorial-live]');
+    const announcement = next.guide === 'open' ? tutorialAnnouncement(t, next, unavailable) : '';
+    if (live && live.textContent !== announcement) live.textContent = announcement;
+    this.positionUnitContextUi();
+    this.root.querySelectorAll('.tutorial-target').forEach(e => e.classList.remove('tutorial-target'));
+    if (next.guide !== 'open' || next.done) return;
+    const domestic = this.navMode === 'domestic';
+    const selectors = {
+      capital: '',
+      workers: '[data-worker-control], [data-action="assign-workers"]',
+      power: next.stopped.length ? '[data-resource="food"][data-action="toggle-resource"]' : '[data-action="toggle-power-supply"]',
+      health: domestic ? '[data-action="toggle-overview"][data-section="forecast"]' : '[data-nav="domestic"]',
+      move: domestic ? '[data-nav="map"]' : '[data-action="unit-mode-move"]',
+      priority: domestic ? '[data-action="toggle-overview"][data-section="crisis"]' : '[data-nav="domestic"]',
+      endTurn: '[data-action="end-turn"]',
+    };
+    const selector = selectors[step];
+    if (selector) this.root.querySelectorAll(selector).forEach(e => e.classList.add('tutorial-target'));
+  }
+
+  private tutorialHtml = '';
+
   private showTitle(): void {
+    clearTimeout(this.tutorialTimer);
+    this.tutorial = null;
+    this.tutorialDetails = false;
+    this.tutorialHtml = '';
     this.screen = 'title';
     this.state = null;
     this.engine = null;
@@ -3176,6 +3326,7 @@ export class GameUiController {
         <div class="title-actions">
           <button class="primary-button large-button" data-action="new-game">${escapeHtml(t('start'))}</button>
           <button class="secondary-button large-button" data-action="continue" ${canContinue ? '' : 'disabled'}>${escapeHtml(t('continue'))}</button>
+          <button class="ghost-button large-button" data-action="tutorial">${escapeHtml(t('tutorial.titleButton'))}</button>
           <button class="ghost-button large-button" data-action="watch-replay">${this.locale === 'ja' ? 'AIリプレイ観戦' : 'Watch AI replay'}</button>
           <button class="ghost-button large-button" data-action="load">${escapeHtml(t('load'))}</button>
           <button class="ghost-button large-button" data-action="options">${escapeHtml(t('options'))}</button>
@@ -3298,14 +3449,15 @@ export class GameUiController {
 
   private async startGame(seed: number, config: GameConfig): Promise<void> {
     const ja=this.locale==='ja';
-    this.root.innerHTML=`<section class="modal-card generation-panel"><h2>${ja?'マップ生成中':'Generating map'}</h2><progress aria-label="${ja?'生成処理中':'Generation in progress'}"></progress><p data-generation-stage role="status">${ja?'準備':'Preparing'}</p><button data-generation-cancel class="secondary-button">${ja?'キャンセル':'Cancel'}</button></section>`;
+    if (!this.tutorial) this.root.innerHTML=`<section class="modal-card generation-panel"><h2>${ja?'マップ生成中':'Generating map'}</h2><progress aria-label="${ja?'生成処理中':'Generation in progress'}"></progress><p data-generation-stage role="status">${ja?'準備':'Preparing'}</p><button data-generation-cancel class="secondary-button">${ja?'キャンセル':'Cancel'}</button></section>`;
     const labels:Record<string,string> = ja?{terrain:'地形',hydrology:'河川・湖',layout:'施設',roads:'道路・橋',validation:'構造・供給の検証',fallback:'代替マップ',initialization:'初期配置',rejected:'候補の再検証'}:{};
     const task=generateGame(seed,config,p=>{const el=this.root.querySelector('[data-generation-stage]');if(el)el.textContent=`${labels[p.stage]??p.stage} · ${ja?'試行':'attempt'} ${p.attempt}/${p.maxAttempts}`;});
-    this.root.querySelector('[data-generation-cancel]')!.addEventListener('click',()=>task.cancel(),{once:true});
+    this.root.querySelector('[data-generation-cancel]')?.addEventListener('click',()=>task.cancel(),{once:true});
     let snapshot: GameState;
     try { snapshot=await task.promise; }
     catch(error) {
       const message=error instanceof Error?error.message:String(error);
+      if(this.tutorial){this.showTitle();this.showToast(message);return;}
       if(message==='generation_cancelled'){this.showTitle();return;}
       const proposal=proposeMapCorrections(config,message);
       this.root.innerHTML=`<section class="modal-card"><h2>${ja?'開始できません':'Cannot start'}</h2><p role="alert">${escapeHtml(message)}</p>${proposal.changes.length?`<h3>${ja?'補正案':'Proposed corrections'}</h3><ul>${proposal.changes.map(c=>`<li>${escapeHtml(c.field)}: ${escapeHtml(JSON.stringify(c.before))} → ${escapeHtml(JSON.stringify(c.after))}<p>${escapeHtml(c.reason)}</p></li>`).join('')}</ul><button data-correction-approve class="primary-button">${ja?'補正を承認して再検証':'Approve and validate again'}</button>`:''}<button data-generation-back class="ghost-button">${ja?'キャンセル':'Cancel'}</button></section>`;
@@ -3350,9 +3502,9 @@ export class GameUiController {
       this.lastSavedTurn = null;
       this.hasUnsavedChanges = true;
       this.saveStatus = 'none';
-      this.guideShown = !this.hasSeenGuide();
+      this.guideShown = !this.tutorial && !this.hasSeenGuide();
       this.renderGame();
-      this.autosave();
+      if (!this.tutorial) this.autosave();
       if (this.guideShown) this.showGuide();
     } catch (error) {
       this.showToast(`${this.translator()('newGameError')}: ${error instanceof Error ? error.message : String(error)}`);
@@ -3386,7 +3538,7 @@ export class GameUiController {
     const noiseDebugMount = IS_DEVELOPMENT_BUILD
       ? '<div class="noise-debug-mount" data-noise-debug-mount hidden></div>'
       : '';
-    this.root.className = 'app-shell game-screen';
+    this.root.className = 'app-shell game-screen' + (this.tutorial ? ' practice-game' : '');
     this.root.innerHTML = `
       <header class="top-hud">
         <div class="hud-turn"><b data-bind="turn">—</b><small data-bind="turn-label">${escapeHtml(t('turn'))}</small><span class="phase-dot" data-bind="phase" aria-hidden="true"></span><span class="phase-label" data-bind="phase-label">${escapeHtml(phaseIndicator.shortLabel)}</span></div>
@@ -3396,7 +3548,9 @@ export class GameUiController {
       <section class="resource-strip" aria-label="${escapeHtml(t('resources'))}">${renderResourceAccordion(this.locale)}</section>
       <div class="situation-strip" data-situation-strip aria-label="${this.locale==='ja'?'状況':'Situation'}"></div>
       <aside class="upper-overlay" data-upper-overlay hidden></aside>
-      <main class="board-region"><div id="board-canvas" class="board-canvas" aria-label="${escapeHtml(t('map'))}"></div><button class="supply-toggle" aria-label="${escapeHtml(t('supplyOverlay'))}" aria-pressed="${this.supplyOverlay}" data-action="toggle-supply">◎ ${escapeHtml(t('supply'))}</button><div class="unit-context-layer" data-unit-context-layer aria-live="polite"></div>${noiseDebugMount}<div class="board-loading" data-board-loading role="status" aria-live="polite">${escapeHtml(t('boardLoading'))}</div><div id="toast" class="toast" role="status" aria-live="polite"></div></main>
+      <main class="board-region"><div id="board-canvas" class="board-canvas" aria-label="${escapeHtml(t('map'))}"></div><button class="supply-toggle" aria-label="${escapeHtml(t('supplyOverlay'))}" aria-pressed="${this.supplyOverlay}" data-action="toggle-supply">◎ ${escapeHtml(t('supply'))}</button><div class="unit-context-layer" data-unit-context-layer aria-live="polite"></div>${noiseDebugMount}
+        ${this.tutorial ? `<aside data-tutorial role="region" aria-label="${t('tutorial.practiceLabel')}"></aside><span data-tutorial-live class="sr-only" aria-live="polite" aria-atomic="true"></span>` : ''}
+        <div class="board-loading" data-board-loading role="status" aria-live="polite">${escapeHtml(t('boardLoading'))}</div><div id="toast" class="toast" role="status" aria-live="polite"></div></main>
       <section class="bottom-sheet" data-sheet="standard" aria-label="${escapeHtml(t('selected'))}">
         <button class="sheet-handle" type="button" data-action="sheet-toggle"><span></span><span class="sr-only">${escapeHtml(t('selected'))}</span></button>
         <div class="sheet-header"><div><strong data-bind="selection-title">${escapeHtml(t('selectUnit'))}</strong><small data-bind="selection-summary">${escapeHtml(stateSummary(this.state, this.locale))}</small></div><span class="sr-only" data-bind="sheet-state">${escapeHtml(sheetStateLabel(this.sheetState, this.locale))}</span></div>
@@ -3485,6 +3639,7 @@ export class GameUiController {
       if ((this.resourceAccordion || this.upperOverlay) && !target.closest('[data-resource-accordion], [data-upper-overlay], [data-action="toggle-upper"]')) this.closeUpperOverlay();
       this.sheetDragged = false;
       if (nav) this.onNav(nav);
+      if (this.tutorial) this.refreshTutorial();
     };
     this.root.onpointerdown = (event) => {
       if ((event.target as HTMLElement).closest('.sheet-handle')) {
@@ -3516,13 +3671,18 @@ export class GameUiController {
   }
 
   private onAction(action: string, element: HTMLElement): void {
+    if (action === 'tutorial' || action.startsWith('tutorial-')) return this.tutorialAction(action, element);
+    if (this.tutorial) {
+      if (action === 'title') return this.showTutorialModal('leave');
+      if (['continue','save','manual-save','copy-code','download-json','load','load-code','file-import','guide-close'].includes(action)) return;
+    }
     switch (action) {
       case 'watch-replay': this.destroyBoard(); showReplay(this.root, this.locale, () => this.showTitle()); break;
       case 'new-game': this.beginNewGame(); break;
       case 'continue': this.loadAutosave(); break;
       case 'load': this.showLoadModal(); break;
       case 'options': this.beginNewGame(); break;
-      case 'toggle-language': this.locale = toggleLocale(this.locale); document.documentElement.lang = this.locale; persistLocale(this.locale); this.checkpointPlacementMessage = null; this.constructiblePlacementMessage = null; this.screen === 'game' ? this.renderGame() : this.showTitle(); if (this.screen === 'game' && this.state?.gameOver) this.showStatistics(this.state.result); break;
+      case 'toggle-language': this.locale = toggleLocale(this.locale); document.documentElement.lang = this.locale; if (!this.tutorial) persistLocale(this.locale); this.checkpointPlacementMessage = null; this.constructiblePlacementMessage = null; this.screen === 'game' ? this.renderGame() : this.showTitle(); if (this.screen === 'game' && this.state?.gameOver) this.showStatistics(this.state.result); break;
       case 'title': this.showTitle(); break;
       case 'custom-game': this.beginCustomGame(); break;
       case 'help': this.showHelp(); break;
@@ -3747,6 +3907,7 @@ export class GameUiController {
       supplyToggle.title = this.translator()(this.supplyOverlay ? 'supplyOn' : 'supplyOff');
     }
     this.updateNavigation();
+    if (this.tutorial) this.refreshTutorial();
     this.renderToast();
     this.localizeReferences();
   }
@@ -3872,6 +4033,7 @@ export class GameUiController {
     if (!this.upperOverlay && !this.resourceAccordion) return;
     this.upperOverlay = null; this.resourceAccordion = null;
     this.updateHud();
+    if (this.tutorial) this.refreshTutorial();
   }
 
   private renderUpperOverlay(): void {
@@ -3880,7 +4042,7 @@ export class GameUiController {
     const t = this.translator(), ja = this.locale === 'ja';
     mount.hidden = !this.upperOverlay;
     if (!this.upperOverlay) { mount.innerHTML = ''; return; }
-    if (this.upperOverlay === 'menu') mount.innerHTML = `<p role="status">${escapeHtml(this.saveStatusLabel())}</p><button data-action="save">${escapeHtml(t('manualSave'))}</button><button data-action="help">${escapeHtml(t('help'))}</button><button data-action="toggle-language">日本語 / English</button>`;
+    if (this.upperOverlay === 'menu') mount.innerHTML = this.tutorial ? tutorialMenu(t, this.tutorial) : `<p role="status">${escapeHtml(this.saveStatusLabel())}</p><button data-action="save">${escapeHtml(t('manualSave'))}</button><button data-action="help">${escapeHtml(t('help'))}</button><button data-action="toggle-language">日本語 / English</button>`;
     if (this.upperOverlay === 'population') {
       const p = populationLocationTotals(this.state);
       mount.innerHTML = `<h3>${t('population')} ${p.total}</h3><dl class="location-grid">${[['cityResidents',p.cityResidents],['productionWorkers',p.productionWorkers],['unitPopulation',p.unitPopulation],['waiting',p.waitingRefugees],['screening',p.screeningRefugees],['approved',p.approvedRefugees],['infected',p.infected],['healthyCivilians',p.healthyCivilians]].map(([key,value])=>`<div><dt>${escapeHtml(t(String(key)))}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
@@ -4322,15 +4484,17 @@ export class GameUiController {
     if (!context || !region || !position || !this.boardScene) return;
     const anchor = this.boardScene.projectHexToScreen(position);
     if (!anchor) return;
-    context.style.setProperty('--context-detail-height', `${Math.max(44, region.clientHeight - 76)}px`);
-    const size = { width: context.offsetWidth, height: context.offsetHeight };
+    const band = this.tutorial && region.querySelector<HTMLElement>('.tutorial-band');
+    const top = band ? band.getBoundingClientRect().bottom - region.getBoundingClientRect().top + 8 : 60;
+    context.style.setProperty('--context-detail-height', `${Math.max(44, region.clientHeight - top - 16)}px`);
+    const size = this.tutorial ? context.getBoundingClientRect() : { width: context.offsetWidth, height: context.offsetHeight };
     const placement = placeBoardContextUi(
       anchor,
       { width: region.clientWidth, height: region.clientHeight },
       size,
     );
     context.style.left = `${placement.left + size.width / 2}px`;
-    placement.top = Math.max(60, placement.top);
+    placement.top = Math.max(top, placement.top);
     context.style.top = context.classList.contains('unit-mode-indicator')
       ? `${placement.top}px`
       : `${placement.top + size.height / 2}px`;
@@ -4625,7 +4789,9 @@ export class GameUiController {
       button.title = reason ?? (changed ? '' : this.translator()('noChangeAction'));
     }
     this.updateWorkerControlReason(reason);
-    if (commit && !reason) this.assignWorkers();
+    // In the guided exercise the explicit Update button is part of the instruction.
+    const practisingUpdate = this.tutorial?.guide === 'open' && steps[this.tutorial.index] === 'workers';
+    if (commit && !reason && !practisingUpdate) this.assignWorkers();
   }
 
   private updateWorkerControlReason(reason: string | null): void {
@@ -5135,14 +5301,18 @@ export class GameUiController {
     // new game, successful EndTurn at the next player turn, and final game
     // over. Other accepted actions remain dirty until that boundary or an
     // explicit Save action.
-    if (result.gameOver || (action.type === 'EndTurn' && this.state.phase === 'player')) this.autosave();
+    if (!this.tutorial && (result.gameOver || (action.type === 'EndTurn' && this.state.phase === 'player'))) this.autosave();
     let preparedBoard:BoardRenderState|null=null;
     const finish = () => {
       this.playbackControls?.remove();this.playbackControls=null;
       for(const child of this.root.children)if(child instanceof HTMLElement)child.inert=false;
       this.notifyImportantEvents(result.events ?? [], previousState);
       if(preparedBoard)this.boardScene?.updateState(preparedBoard);else this.updateView();
+      if (this.tutorial && (action.type !== 'EndTurn' || result.state.turn > previousState.turn)) {
+        this.refreshTutorial({type:'accepted', action});
+      }
       if (result.gameOver && result.result) this.showStatistics(result.result);
+      if (this.tutorial && result.gameOver) this.refreshTutorial();
     };
     const presentation=action.type==='EndTurn'?turnPresentation(result.events??[]):null;
     if(presentation&&this.boardScene) {
@@ -5226,6 +5396,7 @@ export class GameUiController {
 
   private saveStatusLabel(): string {
     const t = this.translator();
+    if (this.tutorial) return t('tutorial.notSaved');
     const turn = this.lastSavedTurn === null ? '' : ` · ${t('lastSavedTurn')} ${this.lastSavedTurn}`;
     if (this.saveStatus === 'saving') return `${t('saving')}${turn}`;
     if (this.saveStatus === 'failed') return `${t('saveFailed')}${turn}`;
@@ -5242,7 +5413,7 @@ export class GameUiController {
     // menu without requiring another gameplay action or a full view refresh.
     const menu = this.root.querySelector<HTMLElement>('.more-menu');
     if (menu) {
-      menu.dataset.pending = String(this.saveStatus === 'saving' || this.hasUnsavedChanges);
+      menu.dataset.pending = String(!this.tutorial && (this.saveStatus === 'saving' || this.hasUnsavedChanges));
       menu.setAttribute('aria-label', `${this.locale === 'ja' ? 'メニュー' : 'Menu'} · ${label}`);
     }
     if (this.upperOverlay === 'menu') {
@@ -5252,7 +5423,7 @@ export class GameUiController {
   }
 
   private saveState(): boolean {
-    if (!this.state) return false;
+    if (this.tutorial || !this.state) return false;
     this.saveStatus = 'saving';
     this.refreshSaveStatusUi();
     const result = this.store.save(this.state);
@@ -5276,6 +5447,7 @@ export class GameUiController {
   }
 
   private loadAutosave(): void {
+    if (this.tutorial) return;
     const loaded = this.store.load();
     if (!loaded.valid || !loaded.state) {
       const message = loaded.errors[0] ?? this.translator()('loadError');
@@ -5286,6 +5458,7 @@ export class GameUiController {
   }
 
   private loadState(snapshot: GameState, migrated = false): void {
+    if (this.tutorial) return;
     try {
       // The constructor validates the snapshot, including terminal states, before replacing the live engine.
       const nextEngine = this.createEngine(snapshot);
@@ -5341,6 +5514,7 @@ export class GameUiController {
   }
 
   private showLoadModal(): void {
+    if (this.tutorial) return;
     const t = this.translator();
     this.root.className = 'app-shell modal-screen';
     this.root.innerHTML = `<section class="modal-card" aria-labelledby="load-heading"><button class="icon-button modal-close" data-action="title">×</button><h2 id="load-heading">${escapeHtml(t('load'))}</h2><p class="muted legacy-save-notice">${escapeHtml(t('legacySaveNotice'))}</p><p class="warning-text load-error" data-load-error role="alert" aria-live="assertive" hidden></p><label>${escapeHtml(t('saveCode'))}<textarea data-input="save-code" rows="5" spellcheck="false" placeholder="Base64URL …"></textarea></label><div class="modal-actions"><button class="primary-button" data-action="load-code">${escapeHtml(t('load'))}</button><button class="ghost-button" data-action="title">${escapeHtml(t('cancel'))}</button></div><hr/><label>${escapeHtml(t('import'))}<input type="file" accept="application/json,.json" data-action="file-import" /></label></section>`;
@@ -5358,6 +5532,7 @@ export class GameUiController {
   }
 
   private showSaveModal(): void {
+    if (this.tutorial) return;
     if (!this.state) return;
     const t = this.translator();
     // Opening the code export does not mutate the shared local slot. The
@@ -5368,6 +5543,7 @@ export class GameUiController {
   }
 
   private manualSave(): void {
+    if (this.tutorial) return;
     if (!this.state) return;
     if (this.manualSavePending) return;
     this.manualSavePending = true;
@@ -5394,12 +5570,14 @@ export class GameUiController {
   }
 
   private copySaveCode(_element?: HTMLElement): void {
+    if (this.tutorial) return;
     const code = this.saveModalCode ?? this.lastSaveCode;
     if (!code) return;
     void navigator.clipboard?.writeText(code).then(() => this.showToast(this.translator()('copy'))).catch(() => this.showToast(code));
   }
 
   private downloadJson(): void {
+    if (this.tutorial) return;
     if (!this.state) return;
     const blob = new Blob([exportSaveJson(this.state)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -5411,6 +5589,7 @@ export class GameUiController {
   }
 
   private readJsonFile(element: HTMLElement): void {
+    if (this.tutorial) return;
     const input = element as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
@@ -5440,7 +5619,7 @@ export class GameUiController {
 
   private showGuide(): void {
     const t = this.translator();
-    this.root.insertAdjacentHTML('beforeend', `<div class="modal-backdrop" data-modal="guide"><section class="modal-card floating-card guide-card" aria-labelledby="guide-heading"><div class="guide-icon">◇</div><h2 id="guide-heading">${escapeHtml(t('guideTitle'))}</h2><p>${escapeHtml(t('guideBody'))}</p><p>${escapeHtml(t('guideSteps'))}</p><p>${escapeHtml(RULES_V163[this.locale].nuclear)}</p><button class="primary-button" data-action="guide-close">${escapeHtml(t('close'))}</button></section></div>`);
+    this.root.insertAdjacentHTML('beforeend', `<div class="modal-backdrop" data-modal="guide"><section class="modal-card floating-card guide-card" aria-labelledby="guide-heading"><div class="guide-icon">◇</div><h2 id="guide-heading">${escapeHtml(t('guideTitle'))}</h2><p>${escapeHtml(t('guideBody'))}</p><p>${escapeHtml(t('guideSteps'))}</p><p>${escapeHtml(RULES_V163[this.locale].nuclear)}</p><p>${escapeHtml(t('guideTutorialHint'))}</p><button class="primary-button" data-action="guide-close">${escapeHtml(t('close'))}</button></section></div>`);
   }
 
   private showAviationPreview(action: GameAction): void {
@@ -5483,7 +5662,7 @@ export class GameUiController {
       [ja?'建設と検問所':'Construction and checkpoints',[old.water,t('tipRefugeeRejection'),t('tipCheckpoint'),old.screening,old.waiting,t('tipCheckpointFallback'),t('tipCheckpointMove'),t('checkpointRouteNotVisible'),t('tipBuild'),t('barbedWireRule')]],
       [ja?'AIと公開情報のルール':'AI / Fair Play',[RULES_V169[this.locale].public,ja?'組み込みAIと外部AIは公開された観測情報と合法な行動を使用します。未発見の敵・未来の乱数・非公開状態は判断に利用できません。プレビューは状態を変えず、複数行動の一括プレビューも同じ状態の版から独立して評価します。':'Built-in and external AI use public Observations and legal Actions. Hidden enemies, future random outcomes and private state are unavailable. Previews do not change state; every batch item is evaluated independently at the same revision.']],
     ];
-    this.root.insertAdjacentHTML('beforeend',`<div class="modal-backdrop" data-modal="help"><section class="modal-card floating-card help-modal" aria-labelledby="help-heading"><button class="icon-button modal-close" aria-label="${t('close')}" data-action="dismiss-modal">×</button><h2 id="help-heading">Nowhere Left to Hide · ${t('help')}</h2><button class="secondary-button" data-action="board-legend">${t('legendTitle')}</button>${this.state?renderFacilityObjectives(this.state,this.locale):''}<details class="help-topic synopsis"><summary>${ja?'あらすじ':'Synopsis'}</summary>${renderSynopsis(this.locale)}</details>${sections.map(([title,texts])=>`<details class="help-topic"><summary>${escapeHtml(title)}</summary>${texts.map(text=>`<p>${escapeHtml(text)}</p>`).join('')}</details>`).join('')}</section></div>`);
+    this.root.insertAdjacentHTML('beforeend',`<div class="modal-backdrop" data-modal="help"><section class="modal-card floating-card help-modal" aria-labelledby="help-heading"><button class="icon-button modal-close" aria-label="${t('close')}" data-action="dismiss-modal">×</button><h2 id="help-heading">Nowhere Left to Hide · ${t('help')}</h2><div class="action-row"><button class="secondary-button" data-action="board-legend">${t('legendTitle')}</button><button class="secondary-button" data-action="tutorial-recap">${t('tutorial.helpRecapButton')}</button></div>${this.state?renderFacilityObjectives(this.state,this.locale):''}<details class="help-topic synopsis"><summary>${ja?'あらすじ':'Synopsis'}</summary>${renderSynopsis(this.locale)}</details>${sections.map(([title,texts])=>`<details class="help-topic"><summary>${escapeHtml(title)}</summary>${texts.map(text=>`<p>${escapeHtml(text)}</p>`).join('')}</details>`).join('')}</section></div>`);
   }
 
   private updateFacilitySupplementalControls(): void {
@@ -5542,7 +5721,7 @@ export class GameUiController {
     const terrainEntries = Object.entries(stats.terrainEntriesByType)
       .map(([terrain, count]) => `${escapeHtml(terrainLabel(terrain as AgentMapTileObservation['terrain'], this.locale))} ${count}`)
       .join(' · ');
-    this.root.insertAdjacentHTML('beforeend', `<div class="modal-backdrop" data-modal="statistics"><section class="modal-card floating-card" aria-labelledby="statistics-heading"><p class="eyebrow">${escapeHtml(t('gameOver'))}</p><h2 id="statistics-heading">${escapeHtml(result.outcome === 'won' ? t('victory') : t('defeat'))}</h2><div class="stats-grid"><span>${escapeHtml(t('survivedTurns'))}<b>${result.turn}</b></span><span>${escapeHtml(t('finalPopulation'))}<b>${finalPopulation}</b></span><span>${escapeHtml(t('maxPopulation'))}<b>${stats.maxPopulation}</b></span><span>${escapeHtml(t('finalFacilities'))}<b>${finalFacilities}</b></span><span>${escapeHtml(t('maxFacilities'))}<b>${stats.maxSecuredFacilities}</b></span><span>${escapeHtml(t('civilianLosses'))}<b>${stats.civilianLosses}</b></span><span>${escapeHtml(t('unitLosses'))}<b>${stats.unitLosses}</b></span><span>${escapeHtml(t('infectionLosses'))}<b>${stats.infectionLosses}</b></span><span>${escapeHtml(t('shortageLosses'))}<b>${stats.resourceShortageLosses}</b></span><span>${escapeHtml(t('hordeInterceptions'))}<b>${stats.hordeInterceptions}</b></span><span>${escapeHtml(t('finalHordeSpawned'))}<b>${stats.finalHordeSpawned}</b></span><span>${escapeHtml(t('finalHordeKilled'))}<b>${stats.finalHordeKilled}</b></span><span>${escapeHtml(t('normalZombiesKilled'))}<b>${stats.normalZombiesKilled}</b></span><span>${escapeHtml(t('hordeZombiesKilled'))}<b>${stats.hordeZombiesKilled}</b></span><span>${escapeHtml(t('barbedWireBuilt'))}<b>${stats.barbedWireBuilt}</b></span><span>${escapeHtml(t('barbedWireDestroyed'))}<b>${stats.barbedWireDestroyed}</b></span><span>${escapeHtml(t('barbedWireDamageTaken'))}<b>${stats.barbedWireDamageTaken}</b></span><span>${escapeHtml(t('barbedWireAbsorbedDamage'))}<b>${stats.barbedWireAbsorbedDamage}</b></span><span>${escapeHtml(t('barbedWireEmptyAttackCharges'))}<b>${stats.barbedWireEmptyAttackCharges}</b></span><span>${escapeHtml(t('barbedWireOccupiedAttackCharges'))}<b>${stats.barbedWireOccupiedAttackCharges}</b></span><span>${escapeHtml(t('victoryTurn'))}<b>${stats.victoryTurn ?? '—'}</b></span><span>${escapeHtml(t('defeatReason'))}<b>${escapeHtml(gameOverReasonLabel(result.reason, this.locale))}</b></span></div><p class="muted stats-barbed-wire-scope">${escapeHtml(t('barbedWireStatisticsScope'))}</p><section class="victory-progress stats-victory"><h3>${escapeHtml(t('victoryProgress'))}</h3><div>${progressHtml || `<span class="muted">${escapeHtml(t('unavailable'))}</span>`}</div></section><p class="muted stats-terrain-summary">${escapeHtml(t('terrain'))}: ${terrainEntries}</p><div class="modal-actions"><button class="primary-button" data-action="title">${escapeHtml(t('reset'))}</button><button class="ghost-button" data-action="dismiss-modal">${escapeHtml(t('close'))}</button></div></section></div>`);
+    this.root.insertAdjacentHTML('beforeend', `<div class="modal-backdrop" data-modal="statistics"><section class="modal-card floating-card" aria-labelledby="statistics-heading"><p class="eyebrow">${escapeHtml(t('gameOver'))}</p><h2 id="statistics-heading">${this.tutorial ? t('tutorial.resultPrefix')+' · ' : ''}${escapeHtml(result.outcome === 'won' ? t('victory') : t('defeat'))}</h2><div class="stats-grid"><span>${escapeHtml(t('survivedTurns'))}<b>${result.turn}</b></span><span>${escapeHtml(t('finalPopulation'))}<b>${finalPopulation}</b></span><span>${escapeHtml(t('maxPopulation'))}<b>${stats.maxPopulation}</b></span><span>${escapeHtml(t('finalFacilities'))}<b>${finalFacilities}</b></span><span>${escapeHtml(t('maxFacilities'))}<b>${stats.maxSecuredFacilities}</b></span><span>${escapeHtml(t('civilianLosses'))}<b>${stats.civilianLosses}</b></span><span>${escapeHtml(t('unitLosses'))}<b>${stats.unitLosses}</b></span><span>${escapeHtml(t('infectionLosses'))}<b>${stats.infectionLosses}</b></span><span>${escapeHtml(t('shortageLosses'))}<b>${stats.resourceShortageLosses}</b></span><span>${escapeHtml(t('hordeInterceptions'))}<b>${stats.hordeInterceptions}</b></span><span>${escapeHtml(t('finalHordeSpawned'))}<b>${stats.finalHordeSpawned}</b></span><span>${escapeHtml(t('finalHordeKilled'))}<b>${stats.finalHordeKilled}</b></span><span>${escapeHtml(t('normalZombiesKilled'))}<b>${stats.normalZombiesKilled}</b></span><span>${escapeHtml(t('hordeZombiesKilled'))}<b>${stats.hordeZombiesKilled}</b></span><span>${escapeHtml(t('barbedWireBuilt'))}<b>${stats.barbedWireBuilt}</b></span><span>${escapeHtml(t('barbedWireDestroyed'))}<b>${stats.barbedWireDestroyed}</b></span><span>${escapeHtml(t('barbedWireDamageTaken'))}<b>${stats.barbedWireDamageTaken}</b></span><span>${escapeHtml(t('barbedWireAbsorbedDamage'))}<b>${stats.barbedWireAbsorbedDamage}</b></span><span>${escapeHtml(t('barbedWireEmptyAttackCharges'))}<b>${stats.barbedWireEmptyAttackCharges}</b></span><span>${escapeHtml(t('barbedWireOccupiedAttackCharges'))}<b>${stats.barbedWireOccupiedAttackCharges}</b></span><span>${escapeHtml(t('victoryTurn'))}<b>${stats.victoryTurn ?? '—'}</b></span><span>${escapeHtml(t('defeatReason'))}<b>${escapeHtml(gameOverReasonLabel(result.reason, this.locale))}</b></span></div><p class="muted stats-barbed-wire-scope">${escapeHtml(t('barbedWireStatisticsScope'))}</p><section class="victory-progress stats-victory"><h3>${escapeHtml(t('victoryProgress'))}</h3><div>${progressHtml || `<span class="muted">${escapeHtml(t('unavailable'))}</span>`}</div></section><p class="muted stats-terrain-summary">${escapeHtml(t('terrain'))}: ${terrainEntries}</p><div class="modal-actions"><button class="primary-button" data-action="title">${escapeHtml(t('reset'))}</button><button class="ghost-button" data-action="dismiss-modal">${escapeHtml(t('close'))}</button></div></section></div>`);
     const statisticsGrid = this.root.querySelector<HTMLElement>('[data-modal="statistics"] .stats-grid');
     statisticsGrid?.insertAdjacentHTML('beforebegin', `${renderTerminalScore(result.terminalScore, this.locale)}<p class="muted" role="status" data-terminal-save-status>${escapeHtml(this.saveStatusLabel())}</p>`);
     statisticsGrid?.insertAdjacentHTML('beforeend', `<span>${escapeHtml(t('finalEconomyShortageLosses'))}<b>${stats.finalEconomyResourceShortageLosses}</b></span><span>${escapeHtml(t('enemyKillsTotal'))}<b>${stats.enemyKillsTotal}</b></span>`);

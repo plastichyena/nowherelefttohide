@@ -114,6 +114,8 @@ export interface CommitInput {
 }
 
 export interface SessionStoreOptions {
+  /** Existing store only. Never create layout or resolve private payloads. */
+  publicReader?: boolean;
   /** Test-only large-fixture support; production defaults to maximum compression. */
   gzipLevel?: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
   /** Bounds process-local CAS references during a long play-turn process. */
@@ -177,13 +179,16 @@ export class SessionStore {
   private readonly gzipLevel: NonNullable<SessionStoreOptions['gzipLevel']>;
   private readonly payloadCacheEntries: number;
 
+  private readonly publicReader: boolean;
   public constructor(sessionsRoot: string, private readonly faultInjector?: SessionFaultInjector, options: SessionStoreOptions = {}) {
     if (options.gzipLevel !== undefined && (!Number.isInteger(options.gzipLevel) || options.gzipLevel < 0 || options.gzipLevel > 9)) throw new SessionError('invalid_store_option', 'gzipLevel must be an integer from 0 to 9');
     if (options.payloadCacheEntries !== undefined && (!Number.isSafeInteger(options.payloadCacheEntries) || options.payloadCacheEntries < 1 || options.payloadCacheEntries > 4096)) throw new SessionError('invalid_store_option', 'payloadCacheEntries must be an integer from 1 to 4096');
     this.gzipLevel = options.gzipLevel ?? 9;
     this.payloadCacheEntries = options.payloadCacheEntries ?? 512;
     this.sessionsRoot = resolve(sessionsRoot);
-    this.safeRoot = ensureStoreRoot(this.sessionsRoot);
+    this.publicReader = options.publicReader === true;
+    if (this.publicReader && !existsSync(this.sessionsRoot)) throw new SessionError('session_not_found','Session root does not exist');
+    this.safeRoot = this.publicReader ? createSafePathRoot(this.sessionsRoot) : ensureStoreRoot(this.sessionsRoot);
     this.manifest = this.ensureStoreManifest();
   }
 
@@ -198,6 +203,9 @@ export class SessionStore {
     ensureSafeOutputDirectory(this.safeRoot, directory);
     const lockDirectory = join(directory, '.active-lock');
     const archiveDirectory = join(directory, '.lock-history');
+    // A reader must not enter a lock it cannot archive or recover a writer's
+    // abandoned lock. Only the ordinary writer path performs stale recovery.
+    if (this.publicReader) ensureSafeOutputDirectory(this.safeRoot, archiveDirectory);
     const owner: LockOwner = { pid: process.pid, host: hostname(), token: randomUUID(), acquiredAt: new Date().toISOString() };
     try { mkdirSync(assertSafeOutputPath(this.safeRoot, lockDirectory)); }
     catch (error) {
@@ -205,13 +213,21 @@ export class SessionStore {
       let existing: LockOwner;
       try { existing = parseJson<LockOwner>(readFileSync(assertSafeInputFile(this.safeRoot, join(lockDirectory, 'owner.json')), 'utf8'), 'session lock owner'); }
       catch { throw new SessionError('session_locked', `Session ${sessionId} has an unreadable lock; it cannot be recovered safely`); }
-      if (!this.lockOwnerIsDefinitelyDead(existing)) throw new SessionError('session_locked', `Session ${sessionId} is already being updated`, asJsonValue(existing));
+      if (this.publicReader || !this.lockOwnerIsDefinitelyDead(existing)) throw new SessionError('session_locked', `Session ${sessionId} is already being updated`, asJsonValue(existing));
       ensureSafeOutputDirectory(this.safeRoot, archiveDirectory);
       renameSync(assertSafeInputDirectory(this.safeRoot, lockDirectory), assertSafeOutputPath(this.safeRoot, join(archiveDirectory, `stale-${Date.now()}-${existing.token}`)));
       try { mkdirSync(assertSafeOutputPath(this.safeRoot, lockDirectory)); }
       catch { throw new SessionError('session_locked', `Session ${sessionId} was locked during stale-lock recovery`); }
     }
-    writeFileSync(assertSafeOutputPath(this.safeRoot, join(lockDirectory, 'owner.json')), `${canonicalJson(owner)}\n`, { encoding: 'utf8', flag: 'wx' });
+    try {
+      writeFileSync(assertSafeOutputPath(this.safeRoot, join(lockDirectory, 'owner.json')), `${canonicalJson(owner)}\n`, { encoding: 'utf8', flag: 'wx' });
+    } catch (error) {
+      if (this.publicReader) {
+        const failed = assertSafeOutputPath(this.safeRoot, join(archiveDirectory, 'failed-' + owner.token));
+        renameSync(assertSafeInputDirectory(this.safeRoot, lockDirectory), failed);
+      }
+      throw error;
+    }
     return new SessionLock(this.safeRoot, lockDirectory, archiveDirectory, owner);
   }
 
@@ -500,11 +516,7 @@ export class SessionStore {
     const directory = this.sessionDirectory(sessionId);
     const descriptor = this.readDescriptor(directory);
     this.validateBranchBase(descriptor, onDecision);
-    const runBase = parseJson<SessionRunBase>(readFileSync(assertSafeInputFile(this.safeRoot, join(directory, 'run.partial.json')), 'utf8'), 'run.partial.json');
-    ensureObject(runBase, 'run.partial.json');
-    if (runBase.sessionId !== descriptor.sessionId || runBase.buildId !== descriptor.buildId || runBase.runBaseIntegrityHash !== integrityHash(runBase as unknown as Record<string, unknown>, 'runBaseIntegrityHash')) {
-      throw new SessionError('session_corrupt', 'run.partial.json does not match session.json or its integrity hash');
-    }
+    const runBase = this.readVerifiedRunBase(directory, descriptor, sessionId);
     this.validatePayload(runBase.fixedMap);
     this.validatePayload(runBase.initialPublicState);
     const active = this.readLatestCommit(directory, descriptor);
@@ -527,6 +539,43 @@ export class SessionStore {
     const directory = this.sessionDirectory(sessionId);
     const descriptor = this.readDescriptor(directory);
     return { directory, descriptor, active: this.readLatestCommit(directory, descriptor) };
+  }
+
+  private readVerifiedRunBase(directory:string, descriptor:SessionDescriptor, sessionId:string) {
+    const runBase = parseJson<SessionRunBase>(readFileSync(assertSafeInputFile(this.safeRoot, join(directory, 'run.partial.json')), 'utf8'), 'run.partial.json');
+    ensureObject(runBase, 'run.partial.json');
+    if (runBase.sessionId !== descriptor.sessionId || runBase.buildId !== descriptor.buildId || runBase.runBaseIntegrityHash !== integrityHash(runBase as unknown as Record<string, unknown>, 'runBaseIntegrityHash')) {
+      throw new SessionError('session_corrupt', 'run.partial.json does not match session.json or its integrity hash');
+    }
+    return runBase;
+  }
+
+  /** Pin one immutable generation under the short Session lock. The renderer
+   * cannot request a private envelope, even through a malformed nested ref. */
+  public readBoardProjection<T>(sessionId:string, read:(descriptor:SessionDescriptor, runBase:SessionRunBase,
+    current:SessionPublicState, records:Iterable<PublicDecisionRecord>)=>T):T {
+    if (!this.publicReader) throw new SessionError('invalid_store_option','Board projection requires a public reader');
+    const lock=this.acquireExistingLock(sessionId);
+    let head:ReturnType<SessionStore['readCurrentHead']>;
+    try { head=this.readCurrentHead(sessionId); } finally { lock.release(); }
+    const {directory,descriptor,active}=head;
+    const runBase=this.readVerifiedRunBase(directory,descriptor,sessionId);
+    const previous=this.verifiedReadScope;
+    this.verifiedReadScope=new Map();
+    this.verifiedReadBytes=0;
+    try {
+      const current=this.readPublicState(active.publicState,active);
+      const store=this;
+      function* records() {
+        if (descriptor.branchBase) {
+          const manifest=store.readAncestorManifest(descriptor);
+          store.checkAncestorBase(descriptor.branchBase,manifest);
+          yield* store.iterateAncestorRecords(descriptor,manifest);
+        }
+        yield* store.iterateLocalDecisionRecords(directory,descriptor,active,descriptor.branchBase?.basePublicSnapshotHash ?? runBase.initialPublicHash);
+      }
+      return read(descriptor,runBase,current,records());
+    } finally { this.verifiedReadScope=previous; this.verifiedReadBytes=0; }
   }
 
   public commit(input: CommitInput): ActiveCommit {
@@ -827,6 +876,7 @@ export class SessionStore {
 
   private ensureStoreManifest(): SessionStoreManifest {
     const path = join(this.sessionsRoot, STORE_MANIFEST);
+    if (this.publicReader && !existsSync(path)) throw new SessionError('session_not_found','Session Store not found');
     if (!existsSync(path)) {
       const withoutHash = { storeSchemaVersion: SESSION_STORE_SCHEMA_VERSION, storeId: randomUUID(), publicPoolPath: 'pool/public', privatePoolPath: 'pool/private', chunkBytes: CHUNK_BYTES, createdAt: new Date().toISOString() } satisfies Omit<SessionStoreManifest, 'manifestIntegrityHash'>;
       try { this.writeUniqueJson(path, { ...withoutHash, manifestIntegrityHash: sha256Json(withoutHash) }); }
@@ -836,6 +886,7 @@ export class SessionStore {
     const expected = integrityHash(manifest as unknown as Record<string, unknown>, 'manifestIntegrityHash');
     if (manifest.storeSchemaVersion !== SESSION_STORE_SCHEMA_VERSION || manifest.chunkBytes !== CHUNK_BYTES || !hashesEqual(expected, manifest.manifestIntegrityHash)) throw new SessionError('store_manifest_invalid', 'Session Store manifest is unsupported or corrupt');
     assertSafeIdentifier(manifest.storeId, 'storeId');
+    if (this.publicReader) return manifest;
     ensureSafeOutputDirectory(this.safeRoot, join(this.sessionsRoot, 'pool/public'));
     ensureSafeOutputDirectory(this.safeRoot, join(this.sessionsRoot, 'pool/private'));
     return manifest;
@@ -858,9 +909,12 @@ export class SessionStore {
   private validateBranchBase(descriptor: SessionDescriptor, onDecision?: (record: PublicDecisionRecord, descriptor: SessionDescriptor) => void): void {
     if (!descriptor.branchBase) return;
     const manifest = this.readAncestorManifest(descriptor);
-    const base = descriptor.branchBase;
-    if (manifest.rootSessionId !== base.rootSessionId || manifest.baseDecision !== base.baseDecision || manifest.baseTraceHeadHash !== base.baseTraceHeadHash || manifest.basePublicSnapshotHash !== base.basePublicSnapshotHash) throw new SessionError('ancestor_manifest_invalid', 'Ancestor Manifest does not match branchBase');
+    this.checkAncestorBase(descriptor.branchBase,manifest);
     for (const record of this.iterateAncestorRecords(descriptor, manifest)) onDecision?.(record, descriptor);
+  }
+
+  private checkAncestorBase(base:NonNullable<SessionDescriptor['branchBase']>,manifest:SessionAncestorManifest) {
+    if (manifest.rootSessionId !== base.rootSessionId || manifest.baseDecision !== base.baseDecision || manifest.baseTraceHeadHash !== base.baseTraceHeadHash || manifest.basePublicSnapshotHash !== base.basePublicSnapshotHash) throw new SessionError('ancestor_manifest_invalid', 'Ancestor Manifest does not match branchBase');
   }
 
   private readAncestorManifest(descriptor: SessionDescriptor): SessionAncestorManifest {
@@ -996,6 +1050,7 @@ export class SessionStore {
 
   private validateReferenceShape(reference: SessionPayloadReference): void {
     ensureObject(reference, 'Payload reference');
+    if (this.publicReader && reference.domain !== 'public') throw new SessionError('payload_reference_invalid', 'Expected a public payload');
     const logicalLimit = reference.encoding === 'utf8+gzip-chunks' ? MAX_STREAM_PAYLOAD_BYTES : MAX_PAYLOAD_BYTES;
     if (!['public', 'private'].includes(reference.domain) || !['canonical-json+gzip-chunks', 'utf8+gzip-chunks'].includes(reference.encoding) || !isSha256(reference.contentHash) || !Number.isSafeInteger(reference.logicalBytes) || reference.logicalBytes < 0 || reference.logicalBytes > logicalLimit || !Number.isSafeInteger(reference.compressedBytes) || reference.compressedBytes < 0 || !Array.isArray(reference.chunks) || reference.chunks.length < 1 || reference.chunks.length > Math.ceil(logicalLimit / CHUNK_BYTES) + 1) throw new SessionError('payload_reference_invalid', 'Payload reference is invalid or oversized');
     for (const chunk of reference.chunks) if (!isSha256(chunk.hash) || !Number.isSafeInteger(chunk.compressedBytes) || chunk.compressedBytes < 1 || chunk.compressedBytes > CHUNK_BYTES * 2) throw new SessionError('payload_reference_invalid', 'Payload chunk reference is invalid');

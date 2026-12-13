@@ -1,5 +1,7 @@
 # Nowhere Left to Hide
 
+v1.7.4は、外部AI向けの盤面PNG出力（`board-image`）と、本編の保存に影響しない練習用チュートリアルを追加します。ルール・保存形式・各APIの版は変わらず、v1.7.3の保存データと公開リプレイをそのまま読み込めます。
+
 v1.7.3は未公開v1.7.2の終局スコアとセキュリティ更新を統合します。健康人口、健全な初期施設、初期部隊の人員維持を評価し、勝利は正・敗北は負、過密は参考表示のみです。v1.7.1通常Saveは検証付き移行、旧終了結果は未計測として保持します。Vite・source-map-jsの修正版、portableのNode最低版チェック、lockの不整合修復を含みます。[v1.7.3受入記録](validation/v173-final-acceptance.md) と [評価・更新計画](<Doc/Nowhere Left to Hide PoC v1.7.3 セキュリティ更新計画.md>) に成立条件・ローカル試験・未検証範囲を記録します。元の [v1.7.2検証記録](validation/v172-acceptance.md) は履歴として保持します。
 
 v1.5.2で行ったPC Chromeの比較証跡は[`v152-performance-evidence.json`](src/testing/fixtures/v152-performance-evidence.json)、AI CLIは[`play-turn-performance-evidence.json`](src/session/play-turn-performance-evidence.json)に記録しています。390×844の同一Saveで、序盤の選択中央値は849→98ms、Turn 51の移動先確認は4,146→108ms、ターン終了操作全体は6,881→987msでした。Core単体のTurn 51は683→372msで、旧新版144回のStepResult hashが一致しています。ブラウザ値には自動操作と描画待ちが含まれ、SOG05の実測値ではありません。パン・ピンチ・人口スライダーは概ね横ばいで、選択・プレビュー・確定・資源／シート表示が主に改善しました。
@@ -40,7 +42,7 @@ v1.5.2の再現用Core比較は`npx vite-node --script src/testing/v152-core-val
 - 公開Observationだけで動くBalanced Agent、同一Seed比較、Metrics、Replay／Failure Artifactを持つBatch CLI
 - 1 Turnを同じNodeプロセスで対話できる`play-turn`、単発・復旧用の10コマンド、Active Session、Public Decision Log、履歴Checkpoint、分岐Session、Compact応答と詳細query
 
-ゲームルールの正本は [`Doc/Nowhere Left to Hide PoC 現行仕様.md`](Doc/Nowhere%20Left%20to%20Hide%20PoC%20現行仕様.md) です。v1.7.3の変更規則と検証範囲は現行仕様18.22〜18.23と[受入記録](validation/v173-final-acceptance.md)に記録しています。v1.7.1の実績・後続確認は18.21に履歴として保持しています。過去版の実測値はその版の記録であり、現行版の性能・検証成功を示しません。READMEや変更記録が正本と矛盾する場合は現行仕様を優先します。
+ゲームルールの正本は [`Doc/Nowhere Left to Hide PoC 現行仕様.md`](Doc/Nowhere%20Left%20to%20Hide%20PoC%20現行仕様.md) です。v1.7.4の盤面PNG・チュートリアルと検証範囲は現行仕様18.24を参照してください。v1.7.3の変更規則と検証範囲は現行仕様18.22〜18.23と[受入記録](validation/v173-final-acceptance.md)に記録しています。v1.7.1の実績・後続確認は18.21に履歴として保持しています。過去版の実測値はその版の記録であり、現行版の性能・検証成功を示しません。READMEや変更記録が正本と矛盾する場合は現行仕様を優先します。
 
 ## v1.5.5 公開検証（履歴）
 
@@ -102,6 +104,7 @@ Session CLIは、外部AIが同じゲームを安全に続けるための永続�
 ```bash
 npm run session -- new --session-id=my-game --seed=1
 npm run session -- status --session=my-game
+npm run session -- board-image --session=my-game
 printf '%s\n' '{"action":{"type":"EndTurn"},"decisionSummary":"No higher-priority legal action remains.","expectedRevision":0}' | npm run session -- step --session=my-game
 npm run session -- save-checkpoint --session=my-game
 npm run session -- list-checkpoints --session=my-game
@@ -112,11 +115,13 @@ npm run session -- artifact --session=my-branch --out=my-branch.nlth-artifact
 
 `play-turn`が標準入口で、`new`、`status`、`step`、`preview`、`preview-batch`、`save-checkpoint`、`list-checkpoints`、`load-checkpoint`、`query`、`artifact`の10コマンドは互換・復旧用に維持します。`status`が同じSession IDのActive復帰入口で、`load-checkpoint`は親を巻き戻さず必ず別IDの分岐Sessionを作ります。`step`はJSONの`action`を必須とし、1～500 Unicode code pointの公開`decisionSummary`を任意で受け付け、任意の`expectedRevision`が不一致ならAction適用・Decision採番前に`stale_revision`で拒否します。不正Actionも状態とRNGを変えず理由付きDecisionとして記録します。`query`はRevisionに結び付き、標準100件・最大500件のPageで`api`、`context-handoff`、`map`、`units`、`enemies`、`facilities`、`checkpoints`、`branches`、`construction`、`legal-actions`、`production-candidates`、`attack-candidates`、`population-transfers`、`worker-assignments`、`strategic-map`、`route`、`forecast`、`history`、`full-snapshot`を取得します。target別のfilterと応答形式は`api.queryContract`が正本です。`artifact --out`は巨大な本文ではなく小さなManifestを標準出力へ返し、自己完結したPublic Artifact ZIPだけを指定先へ出力します。`--keep-directory`を明示した場合だけ同内容のディレクトリも残します。`artifactPath`／`replayZipPath`は実在するZIP、`artifactDirectoryPath`は既定nullです。破損時は暗黙に巻き戻さず、Checkpoint一覧から明示的に分岐復旧します。入力schemaと再送・停止条件は[`PLAY_WITH_AI.md`](PLAY_WITH_AI.md)を参照してください。
 
+`board-image`は、プレイヤーと同じ公開視点の盤面をPNGで保存します。要求した時だけ作成し、ターン・Revision・乱数・Sessionを変えません。使い方は[PLAY_WITH_AI.md](PLAY_WITH_AI.md)を参照してください。
+
 ## AI Portable Player Package
 
-`CI and GitHub Pages`のmain向けpush実行が成功し、そのCommitが現在のmainと一致すると、`AI Portable Player Package v1.7.3` Workflowが同じCommitからLinux x64／Windows x64のZIPを生成します。対象refで手動実行することもできます。
+`CI and GitHub Pages`のmain向けpush実行が成功し、そのCommitが現在のmainと一致すると、`AI Portable Player Package v1.7.4` Workflowが同じCommitからLinux x64／Windows x64のZIPを生成します。対象refで手動実行することもできます。
 
-Player ZIPは対象OSのBundled Node、bundle済みSession CLI、launcher、プレイ文書と公開APIの利用例・報告補助、Version／Build情報、ライセンスを含みます。ゲームソース、開発用node_modules、fixture、ビルドツールは同梱しません。展開先へのNode.js追加インストールやnpm ciは不要です。
+Player ZIPは対象OSのBundled Node、bundle済みSession CLI、launcher、プレイ文書と公開APIの利用例・報告補助、Version／Build情報、ライセンスを含みます。盤面アセット（`assets/board/`）と`ASSETS_LICENSE.md`を同梱します（盤面PNG出力用、CC BY-NC 4.0）。ゲームソース、開発用node_modules、fixture、ビルドツールは同梱しません。展開先へのNode.js追加インストールやnpm ciは不要です。
 
 GitHub Actionsの該当WorkflowからArtifactをダウンロードし、展開後に実行します。
 
@@ -130,7 +135,7 @@ GitHub Actionsの該当WorkflowからArtifactをダウンロードし、展開�
 .\run-session.cmd play-turn --session=my-game
 ```
 
-Checkout側の型検査・テスト・ビルド・組み込みAgent検証と、配布物側のBundled Nodeによる全11コマンド（play-turn＋10単発コマンド）、JSONL内Preview、Seed 1／7の終局・Action列Replay・公開Artifact一致を分けて検証します。起動と合格は別であり、実行結果・未確認項目は受入記録を参照してください。入力schema、Active復帰、Checkpoint分岐、公開APIだけを使うプレイ手順は[PLAY_WITH_AI.md](PLAY_WITH_AI.md)に記載しています。
+Checkout側の型検査・テスト・ビルド・組み込みAgent検証と、配布物側のBundled Nodeによる全12コマンド（play-turn＋11単発コマンド）、JSONL内Preview、Seed 1／7の終局・Action列Replay・公開Artifact一致を分けて検証します。起動と合格は別であり、実行結果・未確認項目は受入記録を参照してください。入力schema、Active復帰、Checkpoint分岐、公開APIだけを使うプレイ手順は[PLAY_WITH_AI.md](PLAY_WITH_AI.md)に記載しています。
 
 ## 操作
 
@@ -167,7 +172,7 @@ Turn 70のFinal Waveは4方向・基本80体です。別枠Pack1体と参加方�
 - ユニット性能、施設の労働者上限、生産式
 - 感染、鎮圧、検問所建設、人口・資源消費
 
-ゲームルール内では `Math.random()` を使いません。通常は `seed` 一つで開始し、詳細設定では `mapSeed` と `gameplaySeed` を個別指定できます。省略した個別seedは通常seedを使います。全入口で `mapMode` の省略は `random`、`fixed` は明示指定です。同じ版・実効Config・seedから同じ地図と進行を再現します。保存時は地図実体・再現descriptor・Config・RNG snapshotを保持し、ロードで地図を生成し直しません。版番号の正本は [versions.ts](src/core/versions.ts) です。App 1.7.3、Rules/State/Config 21、Save 28、Agent/Observation/Bridge 26、Artifact 25、Session/Checkpoint 22、Action 4、Query 1.7、Summary 2。v1.7.1通常Saveは明示移行します。v1.7.0以前のSaveとv1.7.1以前のSession・Checkpoint・公開Replayは、元データを変更せず拒否します。
+ゲームルール内では `Math.random()` を使いません。通常は `seed` 一つで開始し、詳細設定では `mapSeed` と `gameplaySeed` を個別指定できます。省略した個別seedは通常seedを使います。全入口で `mapMode` の省略は `random`、`fixed` は明示指定です。同じ版・実効Config・seedから同じ地図と進行を再現します。保存時は地図実体・再現descriptor・Config・RNG snapshotを保持し、ロードで地図を生成し直しません。版番号の正本は [versions.ts](src/core/versions.ts) です。App 1.7.4、Rules/State/Config 21、Save 28、Agent/Observation/Bridge 26、Artifact 25、Session/Checkpoint 22、Action 4、Query 1.7、Summary 2。v1.7.1通常Saveは明示移行します。v1.7.0以前のSaveとv1.7.1以前のSession・Checkpoint・公開Replayは、元データを変更せず拒否します。
 
 ## CoreとHeadless API
 
@@ -200,7 +205,7 @@ CLIの `preview-batch --session=ID --revision=N --input=actions.json` は1～100
 
 新規ゲーム、正常なEndTurnで次の自ターンへ進んだ状態、またはGame Overの確定状態をローカル領域へ自動保存します。ターン途中を残すときは手動保存を使い、どちらも同じ1枠の最後に成功した保存を更新します。タイトル画面から続きのゲームを読み込めます。
 
-App 1.7.3、Rules／State／Config 21.0.0、Save Format 28を使用し、自動保存領域は`v28:v173`です。保存済みの実Map、Descriptor、Config、RNG、各Unit・施設・Checkpointと公開契約の整合性を検証し、導出値を再計算します。ロードで地図を再生成しません。v1.7.1 Saveは原本を保持して限定移行し、途中ゲームは以後採点、旧終了結果は未計測です。新枠への保存は旧読込だけでは行いません。v1.7.0以前のSaveとv1.7.1以前のSession／Checkpoint／公開Artifactは非破壊拒否。同版v1.7.3終了済みSessionの読取・公式ZIP出力は可能ですが、新たな進行Actionは拒否します。
+App 1.7.4、Rules／State／Config 21.0.0、Save Format 28を使用し、自動保存領域は`v28:v173`です。保存済みの実Map、Descriptor、Config、RNG、各Unit・施設・Checkpointと公開契約の整合性を検証し、導出値を再計算します。ロードで地図を再生成しません。v1.7.1 Saveは原本を保持して限定移行し、途中ゲームは以後採点、旧終了結果は未計測です。新枠への保存は旧読込だけでは行いません。v1.7.0以前のSaveとv1.7.1以前のSession／Checkpoint／公開Artifactは非破壊拒否。同一Buildの終了済みSessionの読取・公式ZIP出力は可能ですが、新たな進行Actionは拒否します。
 
 ## テスト
 
@@ -222,7 +227,7 @@ Coreテストでは、移動・戦闘、資源・電力、不足被害、感染�
 
 上記の`--summary-only`は集計用の実行例であり、完全Replay検証の代わりにはなりません。Map指定を省略するとrandomになります。`test:random`と`test:balanced`も共通Batch CLIを使います。通常CIはUnit／Invariant、Observation境界、Replay、Production Bridge smokeに加え、独立したBalanced Seed `1..30` jobと、Pagesを待たせないSession 1,000 Action jobを検証します。Random／Balanced各100 Seed検証とSession 512 MiB Package境界は手動Release検証へ分離します。
 
-`.github/workflows/v140-release-validation.yml` はファイル名を維持したv1.7.3手動Release検証です。v1.7.3のRandom／Balanced各100ゲームを固定Seed 1～100、同じ100 Turn上限、明示的な`--map-mode=fixed`で実行し、技術的失敗0件、全Replay一致、JSON／CSV Reportと各Replay Artifactを保存します。v1.6.6以前のbaseline完全一致はルール変更のため要求しません。Sessionの512 MiB Package境界も専用JobでReportを保存します。各Agentを10 Seedずつの20 Jobへ分割し、全200ゲームの終局と全Replay一致を集約確認します。ゲーム内敗北は正常完了です。Final Horde到達は実測値として記録し、未到達を技術的失敗には分類しません。長時間BatchはPages公開を待たせません。
+`.github/workflows/v140-release-validation.yml` はファイル名を維持したv1.7.4手動Release検証です。v1.7.4のRandom／Balanced各100ゲームを固定Seed 1～100、同じ100 Turn上限、明示的な`--map-mode=fixed`で実行し、技術的失敗0件、全Replay一致、JSON／CSV Reportと各Replay Artifactを保存します。v1.6.6以前のbaseline完全一致はルール変更のため要求しません。Sessionの512 MiB Package境界も専用JobでReportを保存します。各Agentを10 Seedずつの20 Jobへ分割し、全200ゲームの終局と全Replay一致を集約確認します。ゲーム内敗北は正常完了です。Final Horde到達は実測値として記録し、未到達を技術的失敗には分類しません。長時間BatchはPages公開を待たせません。
 
 手動入力`reuse_run_id`を空にすると全件を新規実行します。Report検証だけを修正した場合は、同じリポジトリの完了済みRun IDを指定できます。元Runの20 Seed Jobと大容量Jobの成功、ゲーム実行コード・依存関係・耐久試験コードの不変、ReportのBuild IDと全Seed・Replay・物理容量の証跡を再検証します。再利用元RunとCommitを集約Artifactへ記録し、条件を満たさない場合は失敗します。
 
@@ -240,7 +245,7 @@ Coreテストでは、移動・戦闘、資源・電力、不足被害、感染�
 
 Workflowは`actions/configure-pages`でPagesの有効化を要求し、相対asset URLで生成した`dist`を公開します。リポジトリ/組織ポリシーが自動有効化を拒否した場合だけ、Pages設定のSourceを「GitHub Actions」に変更してください。
 
-Pages公開後は実ブラウザでゲームURLを開き、`window.NLTH`をSeed 1でGame Overまで実行します。`appVersion` 1.7.3、Game Rules 21.0.0、各26.0.0 API、Artifact 25.0.0、51×51 Map、Checkpoint偵察ゲート、Ground／Aerial Vision、Crisis Summary／EndTurn Risk、生産余力、熟練度／Attack Charge、Riot／Hunter／Gas Zombie、Army Base、混成HordeのWarning公開境界、Turn Awayの公開境界、重要Site Event、`verificationEvents`とHidden Spawn／Rejected Counter情報の非公開、Action列Replay一致を確認します。勝利は合格条件ではありません。
+Pages公開後は実ブラウザでゲームURLを開き、`window.NLTH`をSeed 1でGame Overまで実行します。`appVersion` 1.7.4、Game Rules 21.0.0、各26.0.0 API、Artifact 25.0.0、51×51 Map、Checkpoint偵察ゲート、Ground／Aerial Vision、Crisis Summary／EndTurn Risk、生産余力、熟練度／Attack Charge、Riot／Hunter／Gas Zombie、Army Base、混成HordeのWarning公開境界、Turn Awayの公開境界、重要Site Event、`verificationEvents`とHidden Spawn／Rejected Counter情報の非公開、Action列Replay一致を確認します。勝利は合格条件ではありません。
 
 ## 実機確認条件と既知の問題
 

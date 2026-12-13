@@ -1,7 +1,7 @@
 import { canonicalMapValue, describeMap, mapDomainSeed } from '../core/map-generation';
 import { calculateTerminalScore, createScoreContext, DEFAULT_SCORE_COEFFICIENTS } from '../core/terminal-score';
 import { validateInitialMap } from '../core/initial-map-validation';
-import { APP_VERSION, RANDOM_MAP_ID, SAVE_FORMAT_NUMBER } from '../core/versions';
+import { APP_VERSION, SAVE28_COMPATIBLE_APP_VERSIONS, RANDOM_MAP_ID, SAVE_FORMAT_NUMBER } from '../core/versions';
 import { gzipSync, gunzipSync, strFromU8, strToU8 } from 'fflate';
 import { validateGameConfig } from '../core/config';
 import { validateInvariants } from '../core/invariants';
@@ -552,7 +552,7 @@ function uniqueErrors(errors: string[]): string[] {
 }
 
 function incompatibilityError(found: unknown, subject: string): string {
-  return `${subject} is incompatible with v${APP_VERSION}; only exact v1.7.1 normal Saves support validated migration. v1.7.0 or earlier data requires a new v${APP_VERSION} game / Game Rules ${CURRENT_GAME_VERSION} / Save Format ${SAVE_FORMAT_VERSION} (found ${String(found)}; expected ${CURRENT_GAME_VERSION}). 現在のゲーム状態は変更されません。旧Saveは変換・削除・上書きされません。`;
+  return `${subject} is incompatible with v${APP_VERSION}; v1.7.3 Saves load as they are; only exact v1.7.1 normal Saves support validated migration. v1.7.0 or earlier data requires a new v${APP_VERSION} game / Game Rules ${CURRENT_GAME_VERSION} / Save Format ${SAVE_FORMAT_VERSION} (found ${String(found)}; expected ${CURRENT_GAME_VERSION}). 現在のゲーム状態は変更されません。旧Saveは変換・削除・上書きされません。`;
 }
 
 function reject(errors: string[]): SaveValidationResult {
@@ -1398,7 +1398,7 @@ function validateStateForSave(state: GameState): string[] {
     errors.push(`config validation failed: ${error instanceof Error ? error.message : String(error)}`);
   }
   try {
-    if (state.mapDescriptor?.appVersion !== APP_VERSION) errors.push(`Unsupported App version ${state.mapDescriptor?.appVersion}; v1.7.0 or earlier saves cannot be loaded by v${APP_VERSION}. Original data is unchanged.`);
+    if (!SAVE28_COMPATIBLE_APP_VERSIONS.some(v => v === state.mapDescriptor?.appVersion)) errors.push(`Unsupported App version ${state.mapDescriptor?.appVersion}; v1.7.3 Saves load as they are; v1.7.0 or earlier saves cannot be loaded by v${APP_VERSION}. Original data is unchanged.`);
     const mapResult = validateInitialMap(state);
     if (!mapResult.valid) errors.push(...mapResult.errors.map(error => `map: ${error}`));
   } catch (error) {

@@ -1,7 +1,8 @@
+import { PUBLIC_ARTIFACT_COMPATIBLE_APP_VERSIONS } from '../core/versions';
 import { RANDOM_MAP_ID } from '../core/versions';
 import { FIXED_MAP_ID } from '../core/map';
 import { applyLosslessJsonDiff } from '../session/public-diff';
-import { APP_VERSION, ARTIFACT_SCHEMA_VERSION, OBSERVATION_API_VERSION, GAME_RULES_VERSION, SAVE_FORMAT_VERSION, AGENT_API_VERSION, BRIDGE_API_VERSION } from '../agent/types';
+import { ARTIFACT_SCHEMA_VERSION, OBSERVATION_API_VERSION, GAME_RULES_VERSION, SAVE_FORMAT_VERSION, AGENT_API_VERSION, BRIDGE_API_VERSION } from '../agent/types';
 import { SESSION_ARTIFACT_PACKAGE_VERSION, SESSION_SCHEMA_VERSION } from '../session/types';
 import type { AgentMapObservation } from '../agent/types';
 import type { PublicDecisionRecord, SessionArtifactManifest, SessionDescriptor, SessionPayloadReference, SessionPublicDocument, SessionPublicSnapshotPayload, SessionPublicDiffPayload, SessionRunBase } from '../session/types';
@@ -92,8 +93,8 @@ export class ReplayPackage {
     await this.zip.open();this.manifest=await this.zip.json('manifest.json',MiB);
     checkHash(this.manifest as unknown as Record<string,unknown>,'manifestHash');
     const m=this.manifest;
-    const current=m.gameRulesVersion===GAME_RULES_VERSION && String(m.saveFormatVersion)===SAVE_FORMAT_VERSION && m.agentApiVersion===AGENT_API_VERSION && m.bridgeApiVersion===BRIDGE_API_VERSION && m.appVersion===APP_VERSION && m.artifactSchemaVersion===ARTIFACT_SCHEMA_VERSION && m.observationApiVersion===OBSERVATION_API_VERSION && m.sessionSchemaVersion===SESSION_SCHEMA_VERSION;
-    if((!current)||!([FIXED_MAP_ID,RANDOM_MAP_ID] as string[]).includes(m.mapId)||m.packageVersion!==SESSION_ARTIFACT_PACKAGE_VERSION)fail('Unsupported replay version: v1.7.1 and earlier public Artifacts are incompatible with v1.7.3. Keep the original ZIP. Save migration is a separate contract; Replay never migrates recorded rules or performance.');
+    const current=m.gameRulesVersion===GAME_RULES_VERSION && String(m.saveFormatVersion)===SAVE_FORMAT_VERSION && m.agentApiVersion===AGENT_API_VERSION && m.bridgeApiVersion===BRIDGE_API_VERSION && PUBLIC_ARTIFACT_COMPATIBLE_APP_VERSIONS.some(v=>v===m.appVersion) && m.artifactSchemaVersion===ARTIFACT_SCHEMA_VERSION && m.observationApiVersion===OBSERVATION_API_VERSION && m.sessionSchemaVersion===SESSION_SCHEMA_VERSION;
+    if((!current)||!([FIXED_MAP_ID,RANDOM_MAP_ID] as string[]).includes(m.mapId)||m.packageVersion!==SESSION_ARTIFACT_PACKAGE_VERSION)fail('Unsupported replay version: v1.7.4 can watch v1.7.3 and v1.7.4 public Artifacts; v1.7.1 and earlier are incompatible. Keep the original ZIP. Save migration is a separate contract; Replay never migrates recorded rules or performance.');
     // Exported streams are stored, permitting random byte-range access without extracting history.
     const stream=this.zip.entries.get('artifact.ndjson');if(!stream || stream.method!==0)fail('Replay requires a stored artifact.ndjson entry; use the Portable ZIP export');
     const digest=new Digest();let pending=new Uint8Array(), accepted=0, offset=0, previous='0'.repeat(64), snapshot=-1, footer=false, document:SessionPublicDocument|undefined;

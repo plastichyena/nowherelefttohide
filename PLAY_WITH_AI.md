@@ -1,7 +1,34 @@
 # Play Nowhere Left to Hide with an AI
 
-This repository is designed so an external AI/LLM can play the same game rules as a human without reading private `GameState` internals. The current release is v1.7.3.
+This repository is designed so an external AI/LLM can play the same game rules as a human without reading private `GameState` internals. The current release is v1.7.4.
 
+
+## v1.7.4 board images (optional)
+
+`board-image` writes a PNG of the board as the player sees it — hexes, units, facilities and Fog of War — only when you ask. `play-turn`, `step`, `status` and `query` never create images, and `board-image` never uses a Decision, a Revision or RNG.
+
+```bash
+./run-session.sh board-image --session=my-game
+./run-session.sh board-image --session=my-game --view=turn-start
+./run-session.sh board-image --session=my-game --frame=area --center=24,25 --radius=8
+```
+
+On Windows PowerShell use `.\run-session.cmd` with the same arguments.
+
+The command prints one small JSON object: the absolute image path, width, height, bytes, sha256, the Revision and turn that were drawn, and a hex-to-pixel formula. Open the PNG with your own image tool when you need it; the image bytes are never printed.
+
+- `--view=current` (default) draws the committed state now. `--view=turn-start` draws the first public state of the current turn.
+- `--frame=full` (default) shows the whole map zoomed out, with simplified unit shapes. `--frame=area` shows board artwork around `--center=Q,R` within `--radius` hexes (3–12, default 8).
+- Images contain only public information, the same as `query`. Enemies outside vision are not drawn. There is no option to change the viewpoint or remove Fog of War.
+- Names, numbers and IDs are not written on the image. The JSON state and `query` remain the source of exact values; use the image to orient yourself or to show progress to a person.
+- Images cost many input tokens. Good moments: once at a turn start, before a large move, after an unexpected loss, or when your operator asks to see the board.
+- You can run it from a second process while an interactive `play-turn` is open. If it fails, nothing was written and the Session is unchanged; keep playing.
+- Files are never overwritten. Asking again for the same image returns the existing file with `reused: true`. Use `--out=PATH.png` to choose the path.
+- Board artwork is licensed CC BY-NC 4.0 (see `ASSETS_LICENSE.md` in the package).
+
+## v1.7.4 compatibility
+
+v1.7.4 keeps Game Rules 21.0.0, Save Format 28 and every Session, Artifact and API schema from v1.7.3. Sessions and Checkpoints continue only on the build that created them, as before. v1.7.3 public Artifacts can still be watched in the replay viewer.
 
 ## v1.7.3 terminal score and compatibility
 
@@ -31,7 +58,7 @@ Keep `mapDescriptor`, the effective Config, build identity and saved actual map 
 - A successful accepted action may trigger an attention stop. `expectations.playerUnitHp` must explicitly cover the relevant unit and bounds; expected damage is never approved automatically. Check `accepted`, `replayed`, stop reasons and unexecuted indexes. Query request status before resending; retry with the same request ID and identical payload. A replayed response is not a new execution.
 - Use the formal `result` and reason at Game Over. Progress actions are unavailable. Retrieve the final result and public Artifact/Replay. Zero military population or an enemy at the capital alone does not establish defeat while the current victory/defeat rules say otherwise.
 
-The versioned sections below describe retained mechanics. The current compatibility boundary is the v1.7.3 release boundary.
+The versioned sections below describe retained mechanics. The current compatibility boundary is the v1.7.4 release boundary.
 
 ## v1.6.9 scenarios, IFV and authoritative action summaries
 
@@ -76,7 +103,7 @@ Use the [public play report template](validation/play-report-template.md) to sep
 - If an action response is lost, retry the identical payload and same requestId. On `stale_revision`, obtain status/query, reconsider the action and use a new requestId at that revision.
 - Living wire walls permit at most two adjacent living walls per new/existing wall, including rings. Reveal the new hex, its neighbors and the neighbors of adjacent walls. Zombies choose the fewest traversable hexes with coordinate ties, then spend terrain MP while moving; an adjacent next-step wall can be attacked at MP0 if charges remain, and that movement stops after the attack.
 - Riot Zombie now has HP75; human Riot Police is unchanged. Simple Farms have no count cap, including seven or more, but still require legal land/resources/labor.
-- Normal, Replay and Live viewers share recorded public paths and damage/appearance effects, with a skip control. Core resolves independently of playback. Pause, seek and exit cancel callbacks. Older public artifacts are rejected at the v1.7.3 version boundary.
+- Normal, Replay and Live viewers share recorded public paths and damage/appearance effects, with a skip control. Core resolves independently of playback. Pause, seek and exit cancel callbacks. The viewer accepts public v1.7.3 and v1.7.4 recordings with compatible schemas.
 
 ## v1.6.9 economy, pursuit and public information
 
@@ -86,7 +113,7 @@ Use the [public play report template](validation/play-report-template.md) to sep
 - Checkpoint destinations and every capital-side branch road Hex through them must be currently visible. Read `routeVisibility.missingVisibleHexes`; explored tiles alone do not qualify. Reference routes do not promise a legal unit Move. If `actionRequired=false`, no Move is needed. A different friendly unit occupying the destination still blocks it. After every accepted action, query the current revision again. Adjacent enemies do not alone prohibit withdrawal; read interception and remaining attack charges from the result.
 - The play-turn action ceiling remains 256. On `decision_limit_reached`, read current status, revision, context and relevant queries, then start the next play-turn from that revision. If a submitted request's response is lost, query its request result or retry the exact same request ID and payload; never assign a new ID to an uncertain retry.
 
-Current validation, clean installation and remaining security findings are recorded in [v1.7.3 acceptance](https://github.com/plastichyena/nowherelefttohide/blob/main/validation/v173-final-acceptance.md). The previous [v1.7.2 acceptance](https://github.com/plastichyena/nowherelefttohide/blob/main/validation/v172-acceptance.md), including its failed clean install and limited follow-up regression, is retained as historical evidence. Map-generation evidence is retained in [v1.7.0 acceptance](validation/v170-acceptance.md). Earlier fixed-seed evidence remains in [v1.6.8 acceptance](validation/v168-acceptance.md). Additional external-model seed4 gameplay is separate from the portable external-AI smoke test.
+Previous validation, clean installation and remaining security findings are recorded in [v1.7.3 acceptance](https://github.com/plastichyena/nowherelefttohide/blob/main/validation/v173-final-acceptance.md). The previous [v1.7.2 acceptance](https://github.com/plastichyena/nowherelefttohide/blob/main/validation/v172-acceptance.md), including its failed clean install and limited follow-up regression, is retained as historical evidence. Map-generation evidence is retained in [v1.7.0 acceptance](validation/v170-acceptance.md). Earlier fixed-seed evidence remains in [v1.6.8 acceptance](validation/v168-acceptance.md). Additional external-model seed4 gameplay is separate from the portable external-AI smoke test.
 
 The Player package includes its own Node executable; updating system Node does not update an existing ZIP. Packaging requires patched LTS Node 22.24.0+, 24.24.0+, or 26.15.0+ within those major lines. CI and portable builds pin Node 26.15.0. Keep old packages and their Sessions together: v1.7.1 normal Save migration is supported, while cross-version Sessions/Checkpoints/Replay and unpublished v1.7.2 test data are not migrated.
 
@@ -148,7 +175,7 @@ Live and Replay use the same public board renderer, mode-specific assets, pan/zo
 
 `status.contextHandoff`, each `play-turn` start, and `query --target=context-handoff --revision=N` reconstruct the latest public truth. Automatic derived checkpoints occur every 5 completed Turns or 128 canonical Decisions since the previous automatic checkpoint. Formal legal rejections count; malformed input, reads, previews and requestId retries do not. Manual queries do not reset the automatic counter. Each bounded collection reports totals, omissions and revision-pinned detail queries. Critical warning groups, lineage, locale and Fair Play are retained. Keep human-facing comments and decisionSummary in preferredCommentLocale throughout the Session. After handoff, use the current state and query only needed details instead of rereading old tool output. Complete history, Replay and Artifact remain canonical and intact. Handoff is public information, not private engine state or private reasoning.
 
-Version boundaries: App1.7.3, Rules/State/Config21, Save28, Agent/Observation/Bridge26, Artifact25, Session/Checkpoint22, Action4, Query1.7, Summary2, PlayTurn1.3 and AiSession1.5. Only exact v1.7.1 normal Saves have the migration described above. v1.7.1 and earlier public replay artifacts are rejected non-destructively; keep the original ZIP.
+Version boundaries: App1.7.4, Rules/State/Config21, Save28, Agent/Observation/Bridge26, Artifact25, Session/Checkpoint22, Action4, Query1.7, Summary2, PlayTurn1.3 and AiSession1.5. Only exact v1.7.1 normal Saves have the migration described above. v1.7.1 and earlier public replay artifacts are rejected non-destructively; keep the original ZIP.
 
 ## v1.6.9 decision aids and query discovery
 
@@ -172,7 +199,7 @@ The CLI input file is the filter object itself. In a play-turn query it goes ins
 {"type":"query","target":"strategic-map","expectedRevision":0,"filters":{"collection":"nodes"},"pageSize":100}
 ```
 
-Unknown filters, invalid types and unsupported enum values are errors, not empty successful queries. CLI failures emit `{ "ok": false, "code": "...", "error": "..." }` to stderr and exit nonzero. `RelocateCheckpoint` requires both `checkpointId` and `position`. v1.7.0 and older Saves and v1.7.1 and older Artifacts, Sessions and Checkpoints are incompatible; start a new v1.7.3 game. Wall HP is 20 and Horde Zombie maximum Attack Charge is 4; other zombie types retain their own configuration.
+Unknown filters, invalid types and unsupported enum values are errors, not empty successful queries. CLI failures emit `{ "ok": false, "code": "...", "error": "..." }` to stderr and exit nonzero. `RelocateCheckpoint` requires both `checkpointId` and `position`. v1.7.0 and older Saves and v1.7.1 and older Artifacts, Sessions and Checkpoints are incompatible; start a new v1.7.4 game. Wall HP is 20 and Horde Zombie maximum Attack Charge is 4; other zombie types retain their own configuration.
 
 ## Playing a Session
 
@@ -303,7 +330,7 @@ Use the exact Checkpoint ID returned by `save-checkpoint` or `list-checkpoints`;
 
 Session data defaults to `output/sessions`; pass the same `--root=PATH` to every command to use another root. Active state is committed after each well-formed Decision, so a later `status` continues the same Decision Log and Run Artifact. `artifact --out=PATH` exports one self-contained public Artifact ZIP without placing its full JSON on standard output; the response contains the ZIP path, schema, hash, and count. Use `--keep-directory` only when a directory is also needed. The result is stored in the Artifact stream footer. The ZIP contains `manifest.json`, streaming `artifact.ndjson`, and deduplicated public payloads. If Active data is reported corrupt or incompatible, do not edit private files and do not expect an automatic rollback: list the valid Checkpoints and explicitly create a new branch with `load-checkpoint`.
 
-The Session directory includes a private Save Format 28 checkpoint state solely so the runtime can resume deterministically. Session/Checkpoint Schema 22 stores immutable generation data, persistent request IDs, compressed/chunked public payloads, compact Decision records, lossless patches, and hash-chain references so a long history is not repeatedly materialized in ordinary commands. v1.7.1 and earlier AI Session and Checkpoint data are not migrated; start a new v1.7.3 AI Session and retain old data for use with its old release. Do not inspect or use private state, RNG state, hidden enemies/targets, Rejected Refugee counters, exact neutral-survivor counts, Screamer radius, or non-public configuration for decisions. The public Decision Log, CLI JSON, and Artifact Schema 25.0.0 output are the fair-play record; their Decision hash chain detects accidental damage or inconsistency but is not a cryptographic authenticity guarantee against someone rewriting every file coherently.
+The Session directory includes a private Save Format 28 checkpoint state solely so the runtime can resume deterministically. Session/Checkpoint Schema 22 stores immutable generation data, persistent request IDs, compressed/chunked public payloads, compact Decision records, lossless patches, and hash-chain references so a long history is not repeatedly materialized in ordinary commands. v1.7.1 and earlier AI Session and Checkpoint data are not migrated; start a new v1.7.4 AI Session and retain old data for use with its old release. Do not inspect or use private state, RNG state, hidden enemies/targets, Rejected Refugee counters, exact neutral-survivor counts, Screamer radius, or non-public configuration for decisions. The public Decision Log, CLI JSON, and Artifact Schema 25.0.0 output are the fair-play record; their Decision hash chain detects accidental damage or inconsistency but is not a cryptographic authenticity guarantee against someone rewriting every file coherently.
 
 For a quick built-in-agent smoke test from the repository checkout:
 
@@ -422,7 +449,7 @@ When using the Session CLI, each `step` response also contains `stateDelta`, a p
 
 The AI player should not use `GameEngine.getState()`, `AgentGameAdapter.getDebugState()`, save internals, hidden future random values, or other non-public implementation details to make decisions. Those exist for development and diagnostics, not as player-visible information.
 
-The intended information boundary is the same one used by the built-in Agent platform and Human UI: public Observation plus currently legal actions. App `1.7.3` uses Game Rules `21.0.0`, Agent/Observation/Browser Bridge API `26.0.0`, Random/Fixed Maps `inland-51x51-v1`/`fixed-51x51-v9`, Save Format `28`, Artifact Schema `25.0.0`, Checkpoint/Session Schema `22.0.0`, Play-turn Protocol `1.3.0`, Balanced Agent `15.0.0`, and Random Agent `10.0.0`. Artifact Schema 25.0.0 packages public Wave/Warning/Site Event, Screamer/Army Base/Oil Field state, production-capacity and support-headroom state, Metrics, a lossless public Decision Log, request identity, and lineage without private Checkpoint state. v1.7.1 and earlier Sessions, Checkpoints and ZIP artifacts, and v1.7.0 and earlier normal Saves, are rejected without modifying them. Normal v1.7.1 Save migration is the explicit exception described above.
+The intended information boundary is the same one used by the built-in Agent platform and Human UI: public Observation plus currently legal actions. App `1.7.4` uses Game Rules `21.0.0`, Agent/Observation/Browser Bridge API `26.0.0`, Random/Fixed Maps `inland-51x51-v1`/`fixed-51x51-v9`, Save Format `28`, Artifact Schema `25.0.0`, Checkpoint/Session Schema `22.0.0`, Play-turn Protocol `1.3.0`, Balanced Agent `15.0.0`, and Random Agent `10.0.0`. Artifact Schema 25.0.0 packages public Wave/Warning/Site Event, Screamer/Army Base/Oil Field state, production-capacity and support-headroom state, Metrics, a lossless public Decision Log, request identity, and lineage without private Checkpoint state. v1.7.1 and earlier Sessions, Checkpoints and ZIP artifacts, and v1.7.0 and earlier normal Saves, are rejected without modifying them. Normal v1.7.1 Save migration is the explicit exception described above.
 
 ## Package layout
 

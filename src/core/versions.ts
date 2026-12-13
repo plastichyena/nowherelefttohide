@@ -1,5 +1,5 @@
-/** Compatibility boundaries for the v1.7.3 release. */
-export const APP_VERSION = '1.7.3' as const;
+/** Compatibility boundaries for the v1.7.4 release. */
+export const APP_VERSION = '1.7.4' as const;
 export const GAME_RULES_VERSION = '21.0.0' as const;
 export const CONFIG_VERSION = GAME_RULES_VERSION;
 export const STATE_VERSION = GAME_RULES_VERSION;
@@ -24,3 +24,6 @@ export const AI_SESSION_CONTRACT_VERSION = '1.5.0' as const;
 export const SESSION_STORE_SCHEMA_VERSION = '1.0.0' as const;
 export const SESSION_ARTIFACT_PACKAGE_VERSION = '2.0.0' as const;
 export const PLAY_TURN_PROTOCOL_VERSION = '1.3.0' as const;
+export const BOARD_IMAGE_RENDERER_VERSION = '1.0.0' as const;
+export const SAVE28_COMPATIBLE_APP_VERSIONS = ['1.7.3', '1.7.4'] as const;
+export const PUBLIC_ARTIFACT_COMPATIBLE_APP_VERSIONS = ['1.7.3', '1.7.4'] as const;

@@ -1,10 +1,16 @@
-import { roadConnections } from '../core/roads';
+import { humanBoardSource } from './board-human';
+import {
+  BOARD_RENDER_LAYER_ORDER, HEX_SIZE, HEX_HEIGHT, HEX_WIDTH, WORLD_PADDING, WORLD_ORIGIN,
+  buildBoardScene, hexPoints, hexToWorld, isUnitVisible, stackUnitOffset, facilityMarkers,
+  UNPOWERED_FACILITY_MARKER, type SceneCell, type BoardLayer,
+} from './board-scene';
+import { drawSceneCell, drawTileMarkers, drawWarning, drawSiteMarkers, drawBlocked, drawHealth, unitLineColor } from './board-drawing';
+export * from './board-scene';
 import Phaser from 'phaser';
 import type { PresentationEffect } from '../core/presentation';
 import { forecastFacilityProduction } from '../core/engine';
-import { HEX_DIRECTION_ORDER, hexDistance, hexKey, hexNeighbor } from '../core/hex';
+import { HEX_DIRECTION_ORDER, hexKey, hexNeighbor } from '../core/hex';
 import { deriveCheckpointRole, getSectorBranchIds } from '../core/supply';
-import { effectiveMovementCost, isUrbanHex } from '../core/terrain';
 import { getPlayerVisionCoverage, getPlayerVisibleTileKeys, type VisionCoverage } from '../core/visibility';
 import type {
   CardinalDirection,
@@ -25,12 +31,10 @@ import {
   BOARD_MAX_ZOOM,
   BOARD_MIN_ZOOM,
   BOARD_LOD_ZOOM_THRESHOLD,
-  deriveRoadConnectionDirections,
   getFacilityUnitOffset,
   isBoardZombieUnitType,
   mapCheckpointAssetLayers,
   mapFacilityAssetLayers,
-  mapTerrainAsset,
   mapUnitAssetLayers,
   resolveBoardAssetUrl,
 } from './boardAssets';
@@ -165,20 +169,6 @@ export interface BoardCallbacks {
   onAssetWarning?: (warning: BoardAssetWarning) => void;
 }
 
-export const BOARD_RENDER_LAYER_ORDER = [
-  'terrain',
-  'road',
-  'urban',
-  'facility-base',
-  'facility-state',
-  'fog',
-  'obstacle',
-  'unit',
-  'dynamic',
-] as const;
-
-export const BOARD_FALLBACK_LAYER_ORDER = BOARD_RENDER_LAYER_ORDER;
-export const BOARD_LOD_THRESHOLD = BOARD_LOD_ZOOM_THRESHOLD;
 
 /** Lightweight counters used by performance tests and development builds. */
 export interface BoardRenderCounters {
@@ -244,43 +234,6 @@ export function projectWorldToScreen(
   const y = camera.y + originY + (relativeX * sine + relativeY * cosine) * camera.zoom;
   return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
 }
-
-const HEX_SIZE = 30;
-const HEX_WIDTH = Math.sqrt(3) * HEX_SIZE;
-const HEX_HEIGHT = HEX_SIZE * 2;
-const WORLD_PADDING = 120;
-const TERRAIN_TEXTURE_SIZE = HEX_SIZE * 2;
-const OVERLAY_TEXTURE_SIZE = HEX_SIZE * 1.85;
-const FACILITY_TEXTURE_SIZE = HEX_SIZE * 1.75;
-const UNIT_TEXTURE_SIZE = HEX_SIZE * 0.95;
-// The source has transparent padding; this keeps the visible Fence silhouette
-// near the existing 24–34px board readability target without covering Units.
-const OBSTACLE_TEXTURE_SIZE = HEX_SIZE * 1.55;
-const ROAD_TEXTURE_WIDTH = HEX_WIDTH * 2.2;
-const ROAD_TEXTURE_HEIGHT = HEX_HEIGHT;
-
-const TERRAIN_FILL: Record<'plain' | 'forest' | 'mountain' | 'water', number> = {
-  plain: 0x12222d,
-  forest: 0x1d3d34,
-  mountain: 0x3c3b49,
-  water: 0x112b48,
-};
-
-const TERRAIN_LINE: Record<'plain' | 'forest' | 'mountain' | 'water', number> = {
-  plain: 0x344b56,
-  forest: 0x477c64,
-  mountain: 0x777891,
-  water: 0x39749b,
-};
-
-const ROAD_DIRECTION_ANGLE: Record<HexDirection, number> = {
-  east: 0,
-  northEast: -Math.PI / 3,
-  northWest: -(2 * Math.PI) / 3,
-  west: Math.PI,
-  southWest: (2 * Math.PI) / 3,
-  southEast: Math.PI / 3,
-};
 
 const HEX_EDGE_POINT_INDEX: Record<HexDirection, readonly [number, number]> = {
   east: [5, 0],
@@ -355,50 +308,6 @@ export function classifyBoardAssetFailure(error: unknown): BoardAssetFailureKind
   return 'load';
 }
 
-/**
- * Return unique axes for the Registry's single horizontal road texture.
- * Multiple axes on one Hex form junctions while neighboring tiles connect.
- */
-export function roadTextureRotations(directions: readonly HexDirection[]): readonly number[] {
-  const rotations: number[] = [];
-  const axes = new Set<number>();
-  for (const direction of directions) {
-    const angle = ROAD_DIRECTION_ANGLE[direction];
-    const normalized = ((angle % Math.PI) + Math.PI) % Math.PI;
-    const rounded = Math.round(normalized * 1000000) / 1000000;
-    if (!axes.has(rounded)) {
-      axes.add(rounded);
-      rotations.push(angle);
-    }
-  }
-  if (rotations.length === 0) rotations.push(0);
-  return rotations;
-}
-
-export const getRoadTextureRotations = roadTextureRotations;
-
-/** Limit a Horde warning to the warned capital-outward road branches. */
-export function hordeWarningTileKeys(
-  map: Readonly<FixedMap>,
-  directions: readonly CardinalDirection[],
-): readonly string[] {
-  const keys = new Set<string>();
-  for (const direction of directions) {
-    const branch = map.roadBranches.find((candidate) => candidate.direction === direction);
-    if (branch) {
-      for (const position of branch.roadTiles) keys.add(hexKey(position));
-      continue;
-    }
-    const entrance = map.hordeEntrances.find((candidate) => candidate.direction === direction);
-    if (entrance) keys.add(hexKey(entrance.tile));
-  }
-  return [...keys];
-}
-
-/** Public static overlay for the fixed outer-edge Horde Spawn Reserve. */
-export function spawnReserveTileKeys(map: Readonly<FixedMap>): readonly string[] {
-  return map.tiles.filter((tile) => tile.playerOccupancyAllowed === false).map((tile) => hexKey(tile));
-}
 
 export interface SupplyBoundaryEdge {
   tileKey: string;
@@ -436,32 +345,6 @@ function clampProgress(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 }
 
-function isUnitVisible(unit: UnitState, visibleTileKeys: ReadonlySet<string>): boolean {
-  return !unit.transportedByUnitId && unit.actionState !== 'destroyed' && (unit.isPlayerUnit || visibleTileKeys.has(hexKey(unit.position)));
-}
-
-function unitColor(unit: UnitState): number {
-  if (unit.type === 'zombie') return 0xa24c55;
-  if (unit.type === 'hordeZombie') return unit.hordeKind === 'final' ? 0xe07a45 : 0xc8674d;
-  if (unit.type === 'policeZombie') return 0x7f4f67;
-  if (unit.type === 'soldierZombie') return 0x806b49;
-  if ((unit.type as string) === 'riotZombie') return 0x8f5367;
-  if ((unit.type as string) === 'hunterZombie') return 0xd86c56;
-  if ((unit.type as string) === 'gasZombie') return 0xa4c976;
-  if ((unit.type as string) === 'screamerZombie') return 0xf09ab5;
-  if ((unit.type as string) === 'riotPolice') return 0xc6a7d9;
-  if ((unit.type as string) === 'reconTeam') return 0x82d5cf;
-  return unit.type === 'nationalGuard' ? 0xb6d8ff : 0x7fc7a0;
-}
-
-function unitLineColor(unit: UnitState, selected: boolean, target: boolean, blocked: boolean): number {
-  if (blocked) return 0xff6b64;
-  if (unit.hordeKind === 'final') return 0xffcf66;
-  if (target) return 0xff8c69;
-  if (selected) return 0x9ae9ff;
-  return 0x071019;
-}
-
 function roleLabelColor(role: string): string {
   if (role === 'active') return '#8ff0d4';
   if (role === 'standby') return '#79c7ff';
@@ -496,19 +379,6 @@ export interface ConstructibleCandidateMarkerStyle {
   symbol: '＋' | '×';
   lineWidth: number;
   alpha: number;
-}
-
-/** Dynamic marker shown for a player's Required Power facility that is not
- * expected to receive power when the current turn ends. */
-export const UNPOWERED_FACILITY_MARKER = '⚡×';
-
-export function shouldShowUnpoweredFacilityMarker(
-  facility: Pick<FacilityState, 'owner'>,
-  projection: Pick<ReturnType<typeof forecastFacilityProduction>[number], 'powerMode' | 'projectedPowerSupplied'> | null | undefined,
-): boolean {
-  return facility.owner === 'player'
-    && projection?.powerMode === 'required'
-    && projection.projectedPowerSupplied === false;
 }
 
 /** Keep Build Mode candidates distinguishable without relying on color alone. */
@@ -1079,12 +949,11 @@ export class HexBoardScene extends Phaser.Scene {
   }
 
   private mapOrigin(_state: Readonly<GameState>): { x: number; y: number } {
-    return { x: WORLD_PADDING + HEX_WIDTH / 2, y: WORLD_PADDING + HEX_HEIGHT / 2 };
+    return WORLD_ORIGIN;
   }
 
   private hexToWorld(state: Readonly<GameState>, position: HexCoord): { x: number; y: number } {
-    const origin = this.mapOrigin(state);
-    return { x: origin.x + HEX_WIDTH * (position.q + position.r / 2), y: origin.y + HEX_SIZE * 1.5 * position.r };
+    return hexToWorld(position);
   }
 
   private worldToHex(screenX: number, screenY: number): HexCoord | null {
@@ -1099,10 +968,7 @@ export class HexBoardScene extends Phaser.Scene {
   }
 
   private hexPoints(center: { x: number; y: number }): Phaser.Math.Vector2[] {
-    return Array.from({ length: 6 }, (_, index) => {
-      const angle = Phaser.Math.DegToRad(60 * index + 30);
-      return new Phaser.Math.Vector2(center.x + HEX_SIZE * Math.cos(angle), center.y + HEX_SIZE * Math.sin(angle));
-    });
+    return hexPoints(center).map(p => new Phaser.Math.Vector2(p.x,p.y));
   }
 
   private mapRenderKey(state: Readonly<GameState>): string {
@@ -1184,16 +1050,40 @@ export class HexBoardScene extends Phaser.Scene {
     const visionCoverage = render.visionCoverage ?? getPlayerVisionCoverage(state);
     const visibleTileKeys = visionCoverage.visible ?? getPlayerVisibleTileKeys(state);
     const selectedVision = render.selectedVision ?? null;
-    const hordeRouteKeys = new Set(hordeWarningTileKeys(state.map, hordeDirections));
-    const hordeEntranceKeys = new Set(
-      state.map.hordeEntrances
-        .filter((candidate) => hordeDirections.includes(candidate.direction))
-        .map((candidate) => hexKey(candidate.tile)),
-    );
-    const reserveKeys = new Set(render.spawnReserveTileKeys ?? spawnReserveTileKeys(state.map));
-    const capital = state.facilities.find((facility) => facility.type === 'capital');
-    const hordeTarget = capital ? this.hexToWorld(state, capital.position) : null;
     const productionByFacility = this.productionMap(state, render.facilityProduction);
+    const source = humanBoardSource(state, visibleTileKeys, productionByFacility, hordeDirections, hordeWarningType, render.spawnReserveTileKeys);
+    const scene = buildBoardScene(source, {zoom:this.cameras.main.zoom, fog:render.visibilityOverlay});
+    if (import.meta.env.DEV) {
+      // Inspect actual pooled sprites, including stale images after a zoom change.
+      Object.assign(this, { sceneAudit: () => {
+        const actual = [...this.imagePools.values()].flat().filter(i=>i.visible)
+          .map(i=>[i.texture.key,i.x,i.y].join(':')).sort();
+        const expected:string[]=[];
+        if (!scene.lod) for (const c of scene.cells) {
+          const add=(path:string|null,p=c.center)=>{if(path)expected.push([boardTextureKey(path),p.x,p.y].join(':'));};
+          add(c.texture);
+          for (const edge of c.roads) if (c.terrain==='water') add(BOARD_ASSET_REGISTRY.overlays.bridge);
+          if (c.urban) add(BOARD_ASSET_REGISTRY.overlays.urban);
+          for (const site of [c.facility,c.checkpoint]) if (site) {
+            add(site.asset.base); for (const path of site.asset.overlays) add(path);
+          }
+          if (c.wire) add(BOARD_ASSET_REGISTRY.obstacles.barbedWire);
+          for (const u of c.units) {
+            add(u.asset.base,u.at); for (const path of u.asset.overlays) add(path,u.at);
+          }
+        }
+        return { images:actual.length, expected:expected.length, match:JSON.stringify(actual)===JSON.stringify(expected.sort()),
+          fogCells:scene.cells.filter(c=>c.fog).length, units:scene.cells.flatMap(c=>c.units).length };
+      } });
+    }
+    const paint = (name:BoardLayer, layer:Phaser.GameObjects.Container, g:Phaser.GameObjects.Graphics) => {
+      this.clearLayerRender(layer,g);
+      this.beginImagePass(layer);
+      const texture = (path:string|null, at:{x:number;y:number}, w:number, h:number, rotation?:number) =>
+        this.drawTexture(layer,path,at,w,h,rotation);
+      for (const cell of scene.cells) drawSceneCell(name,cell,scene.lod,g,texture);
+      this.endImagePass(layer);
+    };
     const facilitiesByTile = new Map<string, FacilityState>();
     for (const facility of state.facilities) facilitiesByTile.set(hexKey(facility.position), facility);
     const checkpointsByTile = new Map<string, CheckpointState>();
@@ -1230,115 +1120,49 @@ export class HexBoardScene extends Phaser.Scene {
     if (rebuildMap || rebuildFacilityBase || rebuildFacilityState || rebuildObstacles || rebuildUnits) {
       this.renderCounters.staticRebuilds += 1;
     }
-
-    // Terrain and overlays are map-static. Engine commits clone the state,
-    // but this layer remains untouched when only a Unit or Facility state
-    // changes.
     if (rebuildMap) {
-      this.clearLayerRender(this.terrainLayer, this.terrainFallbackGraphics);
-      this.beginImagePass(this.terrainLayer);
-      for (const tile of state.map.tiles) this.drawTerrainPass(state, tile);
-      this.endImagePass(this.terrainLayer);
-
-      this.clearLayerRender(this.roadLayer, this.roadFallbackGraphics);
-      this.beginImagePass(this.roadLayer);
-      for (const tile of state.map.tiles) this.drawRoadPass(state, tile);
-      this.endImagePass(this.roadLayer);
-
-      this.clearLayerRender(this.urbanLayer, this.urbanFallbackGraphics);
-      this.beginImagePass(this.urbanLayer);
-      for (const tile of state.map.tiles) this.drawUrbanPass(state, tile);
-      this.endImagePass(this.urbanLayer);
+      paint('terrain',this.terrainLayer,this.terrainFallbackGraphics);
+      paint('road',this.roadLayer,this.roadFallbackGraphics);
+      paint('urban',this.urbanLayer,this.urbanFallbackGraphics);
       this.mapStaticKey = mapKey;
     }
-
     if (rebuildFacilityBase) {
-      this.clearLayerRender(this.facilityBaseLayer, this.facilityBaseFallbackGraphics);
-      this.beginImagePass(this.facilityBaseLayer);
-      for (const tile of state.map.tiles) {
-        const key = hexKey(tile);
-        const center = this.hexToWorld(state, tile);
-        const facility = facilitiesByTile.get(key);
-        const checkpoint = checkpointsByTile.get(key);
-        if (facility) this.drawFacilityBasePass(facility, center);
-        if (checkpoint) this.drawCheckpointBasePass(checkpoint, center);
-      }
-      this.endImagePass(this.facilityBaseLayer);
+      paint('facility-base',this.facilityBaseLayer,this.facilityBaseFallbackGraphics);
       this.facilityBaseKey = facilityBaseKey;
     }
-
     if (rebuildFacilityState) {
-      this.clearLayerRender(this.facilityStateLayer, this.facilityStateFallbackGraphics);
-      this.beginImagePass(this.facilityStateLayer);
-      for (const tile of state.map.tiles) {
-        const key = hexKey(tile);
-        const center = this.hexToWorld(state, tile);
-        const facility = facilitiesByTile.get(key);
-        const checkpoint = checkpointsByTile.get(key);
-        if (facility) this.drawFacilityStatePass(facility, productionByFacility.get(facility.id), center);
-        if (checkpoint) this.drawCheckpointStatePass(checkpoint, center);
-      }
-      this.endImagePass(this.facilityStateLayer);
+      paint('facility-state',this.facilityStateLayer,this.facilityStateFallbackGraphics);
       this.facilityStateKey = facilityStateKey;
     }
-
     if (rebuildObstacles) {
-      this.clearLayerRender(this.obstacleLayer, this.obstacleFallbackGraphics);
-      this.beginImagePass(this.obstacleLayer);
-      for (const tile of state.map.tiles) {
-        const key = hexKey(tile);
-        const wire = wiresByTile.get(key);
-        if (wire) this.drawObstaclePass(this.hexToWorld(state, tile));
-      }
-      this.endImagePass(this.obstacleLayer);
+      paint('obstacle',this.obstacleLayer,this.obstacleFallbackGraphics);
       this.obstacleKey = obstacleKey;
     }
-
     if (rebuildUnits) {
-      this.clearLayerRender(this.unitLayer, this.unitFallbackGraphics);
-      this.beginImagePass(this.unitLayer);
-      for (const tile of state.map.tiles) {
-        const key = hexKey(tile);
-        const facility = facilitiesByTile.get(key);
-        const checkpoint = checkpointsByTile.get(key);
-        const units = (unitsByTile.get(key) ?? []).filter((unit) => isUnitVisible(unit, visibleTileKeys));
-        const offset = getFacilityUnitOffset(Boolean(facility || checkpoint || wiresByTile.has(key)));
-        units.forEach((unit, index) => this.drawUnitPass(unit, this.hexToWorld(state, tile), offset, index, units.length));
-      }
-      this.endImagePass(this.unitLayer);
+      paint('unit',this.unitLayer,this.unitFallbackGraphics);
       this.unitKey = unitKey;
     }
-
     this.staticLod = lod;
     this.staticDirty = false;
-
-    const rebuildFog = this.fogDirty || this.fogKey !== nextFogKey;
-    if (rebuildFog) {
+    if (this.fogDirty || this.fogKey !== nextFogKey) {
       this.fogGraphics.clear();
-      for (const tile of state.map.tiles) {
-        if (render.visibilityOverlay !== false && !this.tileVisible(tile, visibleTileKeys)) {
-          const points = this.hexPoints(this.hexToWorld(state, tile));
-          this.fogGraphics.fillStyle(0x02070b, 0.57);
-          this.fogGraphics.fillPoints(points, true);
-          this.fogGraphics.lineStyle(1, 0x142b34, 0.75);
-          this.fogGraphics.strokePoints(points, true);
-        }
-      }
+      for (const cell of scene.cells) drawSceneCell('fog',cell,scene.lod,this.fogGraphics,()=>false);
       this.fogKey = nextFogKey;
       this.fogDirty = false;
     }
     this.renderCounters.dynamicRebuilds += 1;
     this.clearDynamicRenderLayers(false);
-    for (const tile of state.map.tiles) {
-      const key = hexKey(tile);
-      const center = this.hexToWorld(state, tile);
+    for (const [i,tile] of state.map.tiles.entries()) {
+      const cell=scene.cells[i];
+      const {key,center}=cell;
       const facility = facilitiesByTile.get(key);
       const checkpoint = checkpointsByTile.get(key);
       const tileSelected = selected ? sameHex(selected, tile) : false;
-      this.drawTileDynamic(state, tile, center, key, tileSelected, legal.has(key), path.has(key), hordeRouteKeys.has(key), hordeEntranceKeys.has(key), reserveKeys.has(key), hordeTarget, hordeWarningType, selectedVision, render, suppliedTiles, checkpointLegalPreview, checkpointInvalidPreview, selectedCheckpointPreview, constructibleLegalPreview, constructibleInvalidPreview, selectedConstructiblePreview);
+      this.drawTileDynamic(state, tile, center, key, tileSelected, legal.has(key), path.has(key), cell, selectedVision, render, suppliedTiles, checkpointLegalPreview, checkpointInvalidPreview, selectedCheckpointPreview, constructibleLegalPreview, constructibleInvalidPreview, selectedConstructiblePreview);
       if(artilleryTargets.has(key))this.drawMarker(this.graphics,center,0xffaa44,.12);
       if(artilleryBlast.has(key))this.drawMarker(this.graphics,center,0xff5544,.25);
       if(artilleryImpact.has(key)){this.graphics.lineStyle(2,0xffdd77,.9);this.graphics.strokeCircle(center.x,center.y,HEX_SIZE*.72);}
+      drawSiteMarkers(this.graphics,cell);
       if (facility) this.drawFacilityDynamic(facility, productionByFacility.get(facility.id), center, tileSelected, render, suppliedTiles, key, t);
       if (checkpoint) this.drawCheckpointDynamic(state, checkpoint, center, tileSelected, suppliedTiles, key, t);
       const wire = wiresByTile.get(key);
@@ -1375,130 +1199,6 @@ export class HexBoardScene extends Phaser.Scene {
     }
   }
 
-  private tileVisible(tile: HexTile, visibleTileKeys: ReadonlySet<string>): boolean {
-    return visibleTileKeys.has(tile.key) || visibleTileKeys.has(hexKey(tile));
-  }
-
-  private drawTerrainPass(state: Readonly<GameState>, tile: HexTile): void {
-    const center = this.hexToWorld(state, tile);
-    const mapping = mapTerrainAsset(tile.terrain);
-    if (this.boardLodActive()) {
-      this.drawTerrainFallbackAtLod(center, tile.terrain);
-      return;
-    }
-    if (this.drawTexture(this.terrainLayer, mapping.path, center, TERRAIN_TEXTURE_SIZE, TERRAIN_TEXTURE_SIZE)) return;
-    this.terrainFallbackGraphics.fillStyle(TERRAIN_FILL[tile.terrain], 1);
-    this.terrainFallbackGraphics.lineStyle(1, TERRAIN_LINE[tile.terrain], 1);
-    this.terrainFallbackGraphics.fillPoints(this.hexPoints(center), true);
-    this.terrainFallbackGraphics.strokePoints(this.hexPoints(center), true);
-    this.drawTerrainPattern(this.terrainFallbackGraphics, center, tile.terrain);
-  }
-
-  private drawnRoadNetwork: unknown;
-  private roadConnectionCache: ReturnType<typeof roadConnections> = new Map();
-  private drawRoadPass(state: Readonly<GameState>, tile: HexTile): void {
-    if (state.map.roads) {
-      if (this.drawnRoadNetwork !== state.map.roads) {
-        this.drawnRoadNetwork = state.map.roads;
-        this.roadConnectionCache = roadConnections(state.map.roads);
-      }
-      const center = this.hexToWorld(state, tile);
-      for (const edge of this.roadConnectionCache.get(hexKey(tile)) ?? []) {
-        const other = this.hexToWorld(state, edge.position);
-        if (tile.terrain === 'water' && !this.boardLodActive()) {
-          const span = Math.hypot(other.x-center.x, other.y-center.y);
-          if (this.drawTexture(this.roadLayer, BOARD_ASSET_REGISTRY.overlays.bridge, center, span, span, Math.atan2(other.y-center.y, other.x-center.x))) continue;
-        }
-        const width = edge.role === 'trunk' ? 6 : edge.role === 'collector' ? 3.5 : 2;
-        this.roadFallbackGraphics.lineStyle(tile.terrain === 'water' ? 7 : width, tile.terrain === 'water' ? 0xc2bca9 : edge.role === 'trunk' ? 0xb5a98d : edge.role === 'collector' ? 0x968e7b : 0x777467, 1);
-        this.roadFallbackGraphics.lineBetween(center.x, center.y, (center.x + other.x) / 2, (center.y + other.y) / 2);
-      }
-      return;
-    }
-    if (!tile.road) return;
-    const center = this.hexToWorld(state, tile);
-    const path = BOARD_ASSET_REGISTRY.overlays.road;
-    const directions = deriveRoadConnectionDirections(tile, state.map.tiles);
-    if (!this.boardLodActive() && this.assetReady(path)) {
-      for (const rotation of roadTextureRotations(directions)) this.drawTexture(this.roadLayer, path, center, ROAD_TEXTURE_WIDTH, ROAD_TEXTURE_HEIGHT, rotation);
-      return;
-    }
-    this.drawRoadFallback(center, directions);
-  }
-
-  private drawUrbanPass(state: Readonly<GameState>, tile: HexTile): void {
-    if (!isUrbanHex(state, tile)) return;
-    const center = this.hexToWorld(state, tile);
-    const path = BOARD_ASSET_REGISTRY.overlays.urban;
-    if (!this.boardLodActive() && this.drawTexture(this.urbanLayer, path, center, OVERLAY_TEXTURE_SIZE, OVERLAY_TEXTURE_SIZE)) return;
-    this.drawUrbanFallback(this.urbanFallbackGraphics, center);
-  }
-
-  private drawFacilityBasePass(facility: FacilityState, center: { x: number; y: number }): void {
-    const path = mapFacilityAssetLayers(facility).base;
-    if (!this.boardLodActive() && this.drawTexture(this.facilityBaseLayer, path, center, FACILITY_TEXTURE_SIZE, FACILITY_TEXTURE_SIZE)) return;
-    this.drawFacilityFallbackBase(this.facilityBaseFallbackGraphics, center, facility.type);
-  }
-
-  private drawCheckpointBasePass(checkpoint: CheckpointState, center: { x: number; y: number }): void {
-    const path = mapCheckpointAssetLayers(checkpoint).base;
-    if (!this.boardLodActive() && this.drawTexture(this.facilityBaseLayer, path, center, FACILITY_TEXTURE_SIZE, FACILITY_TEXTURE_SIZE)) return;
-    this.drawFacilityFallbackBase(this.facilityBaseFallbackGraphics, center, 'checkpoint');
-  }
-
-  private drawFacilityStatePass(facility: FacilityState, _projection: ReturnType<typeof forecastFacilityProduction>[number] | undefined, center: { x: number; y: number }): void {
-    const mapping = mapFacilityAssetLayers(facility);
-    for (const [index, path] of mapping.overlays.entries()) {
-      if (!this.boardLodActive() && this.drawTexture(this.facilityStateLayer, path, center, FACILITY_TEXTURE_SIZE, FACILITY_TEXTURE_SIZE)) continue;
-      this.drawFacilityStateFallback(this.facilityStateFallbackGraphics, center, mapping.layers[index]!, index);
-    }
-  }
-
-  private drawCheckpointStatePass(checkpoint: CheckpointState, center: { x: number; y: number }): void {
-    const mapping = mapCheckpointAssetLayers(checkpoint);
-    for (const [index, path] of mapping.overlays.entries()) {
-      if (!this.boardLodActive() && this.drawTexture(this.facilityStateLayer, path, center, FACILITY_TEXTURE_SIZE, FACILITY_TEXTURE_SIZE)) continue;
-      this.drawCheckpointStateFallback(this.facilityStateFallbackGraphics, center, mapping.layers[index]!, index);
-    }
-  }
-
-  private drawObstaclePass(center: { x: number; y: number }): void {
-    const path = BOARD_ASSET_REGISTRY.obstacles.barbedWire;
-    // The approved sprite is intentionally dark and transparent.  A compact
-    // translucent plate keeps its mesh and concertina silhouette legible on
-    // both deep Forest and mid-gray Mountain without masking the Hex below.
-    this.drawObstacleBackdrop(this.obstacleFallbackGraphics, center);
-    if (!this.boardLodActive() && this.drawTexture(this.obstacleLayer, path, center, OBSTACLE_TEXTURE_SIZE, OBSTACLE_TEXTURE_SIZE)) return;
-    this.drawObstacleFallback(this.obstacleFallbackGraphics, center);
-  }
-
-  private drawObstacleBackdrop(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }): void {
-    graphics.fillStyle(0x071019, 0.58);
-    graphics.fillRoundedRect(center.x - 21, center.y - 10, 42, 20, 5);
-    graphics.lineStyle(1.5, 0xa8c5c4, 0.78);
-    graphics.strokeRoundedRect(center.x - 21, center.y - 10, 42, 20, 5);
-  }
-
-  /** Compact LOD and load-failure fallback for a Barbed Wire obstacle. */
-  private drawObstacleFallback(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }): void {
-    graphics.lineStyle(2, 0xb9c8cf, 0.95);
-    graphics.lineBetween(center.x - 17, center.y + 7, center.x + 17, center.y + 7);
-    graphics.lineStyle(1.5, 0x8fa3ac, 0.95);
-    graphics.lineBetween(center.x - 17, center.y - 1, center.x + 17, center.y - 1);
-    for (const x of [-15, 0, 15]) {
-      graphics.lineStyle(2.5, 0xd6e2e6, 0.95);
-      graphics.lineBetween(center.x + x, center.y - 14, center.x + x, center.y + 13);
-      graphics.lineStyle(1.5, 0xc2d1d6, 0.95);
-      graphics.strokeCircle(center.x + x, center.y - 8, 5);
-      graphics.lineBetween(center.x + x - 4, center.y - 12, center.x + x + 4, center.y - 4);
-      graphics.lineBetween(center.x + x - 4, center.y - 4, center.x + x + 4, center.y - 12);
-    }
-    for (const x of [-10, -3, 3, 10]) {
-      graphics.lineBetween(center.x + x - 3, center.y + 1, center.x + x + 3, center.y + 7);
-      graphics.lineBetween(center.x + x - 3, center.y + 7, center.x + x + 3, center.y + 1);
-    }
-  }
-
   private drawObstacleDynamic(
     wire: BarbedWireState,
     center: { x: number; y: number },
@@ -1507,31 +1207,9 @@ export class HexBoardScene extends Phaser.Scene {
   ): void {
     const ratio = wire.hp / Math.max(1, wire.maxHp);
     if (tileSelected || wire.hp < wire.maxHp) {
-      this.drawHealth(this.graphics, { x: center.x, y: center.y - 24 }, ratio);
+      drawHealth(this.graphics, { x: center.x, y: center.y - 24 }, ratio);
       this.addLabel(`wire:${wire.id}`, `${t('barbedWire')} · HP ${wire.hp}/${wire.maxHp}`, center.x, center.y - 28, '#e4e9ed', 8, true);
     }
-  }
-
-  private drawUnitPass(unit: UnitState, center: { x: number; y: number }, facilityOffset: { x: number; y: number }, index: number, total: number): void {
-    const offset = this.stackUnitOffset(facilityOffset, index, total);
-    const position = { x: center.x + offset.x, y: center.y + offset.y };
-    const lod = this.boardLodActive();
-    const mapping = mapUnitAssetLayers(unit);
-    if (lod) {
-      this.drawUnitSilhouette(this.unitFallbackGraphics, position, unit);
-    } else if (!this.drawTexture(this.unitLayer, mapping.base, position, UNIT_TEXTURE_SIZE, UNIT_TEXTURE_SIZE)) {
-      this.drawUnitFallback(this.unitFallbackGraphics, position, unit);
-    }
-    if (lod) return;
-    for (const [markerIndex, path] of mapping.overlays.entries()) {
-      if (this.drawTexture(this.unitLayer, path, position, UNIT_TEXTURE_SIZE * 1.12, UNIT_TEXTURE_SIZE * 1.12)) continue;
-      this.drawHordeMarkerFallback(this.unitFallbackGraphics, position, markerIndex === 1 || mapping.isFinalHorde);
-    }
-  }
-
-  private stackUnitOffset(facilityOffset: { x: number; y: number }, index: number, total: number): { x: number; y: number } {
-    if (total <= 1) return facilityOffset;
-    return { x: facilityOffset.x + (index % 3) * 5, y: facilityOffset.y + Math.floor(index / 3) * 5 };
   }
 
   private drawTileDynamic(
@@ -1542,11 +1220,7 @@ export class HexBoardScene extends Phaser.Scene {
     tileSelected: boolean,
     isLegal: boolean,
     isPath: boolean,
-    isHordeRoute: boolean,
-    isHordeEntrance: boolean,
-    isSpawnReserve: boolean,
-    hordeTarget: { x: number; y: number } | null,
-    hordeWarningType: 'periodic' | 'final' | 'none',
+    cell: SceneCell,
     selectedVision: BoardVisionSelection | null,
     render: BoardRenderState,
     suppliedTiles: ReadonlySet<string>,
@@ -1557,29 +1231,9 @@ export class HexBoardScene extends Phaser.Scene {
     constructibleInvalidPreview: ReadonlySet<string>,
     selectedConstructiblePreview: string | null,
   ): void {
-    if(state.militaryDrone && hexDistance(tile,state.militaryDrone.center)<=state.militaryDrone.radius){
-      this.graphics.fillStyle(0x77ddff,0.06);this.graphics.fillPoints(this.hexPoints(center),true);
-      if(hexDistance(tile,state.militaryDrone.center)===state.militaryDrone.radius){this.graphics.lineStyle(2,0x77ddff,.65);this.graphics.strokePoints(this.hexPoints(center),true);}
-      if(key===hexKey(state.militaryDrone.center))this.addLabel('military-drone','D',center.x,center.y-20,'#77ddff',14,true);
-    }
-    if (isSpawnReserve) {
-      // Spawn Reserve is public static map information and must remain visible
-      // even when Fog of War dims the rest of the tile. The inset hatch keeps
-      // the outer 200 Hexes legible without hiding Terrain or other markers.
-      const points = this.hexPoints(center);
-      this.graphics.fillStyle(0x8b4c76, 0.2);
-      this.graphics.fillPoints(points, true);
-      this.graphics.lineStyle(2, 0xd5799d, 0.72);
-      this.graphics.strokePoints(points, true);
-      this.graphics.lineStyle(1, 0xd5799d, 0.42);
-      this.graphics.beginPath();
-      this.graphics.moveTo(center.x - HEX_SIZE * 0.55, center.y - HEX_SIZE * 0.16);
-      this.graphics.lineTo(center.x - HEX_SIZE * 0.16, center.y - HEX_SIZE * 0.55);
-      this.graphics.moveTo(center.x + HEX_SIZE * 0.16, center.y + HEX_SIZE * 0.55);
-      this.graphics.lineTo(center.x + HEX_SIZE * 0.55, center.y + HEX_SIZE * 0.16);
-      this.graphics.strokePath();
-      this.addLabel(`spawn-reserve:${key}`, 'R', center.x, center.y, '#f0b6d1', 8, true);
-    }
+    drawTileMarkers(this.graphics,cell);
+    if (cell.drone==='center') this.addLabel('military-drone','D',center.x,center.y-20,'#77ddff',14,true);
+    if (cell.reserve) this.addLabel(`spawn-reserve:${key}`, 'R', center.x, center.y, '#f0b6d1', 8, true);
     if (render.supplyOverlay && (suppliedTiles.has(tile.key) || suppliedTiles.has(key))) {
       this.graphics.fillStyle(0x38a9a4, 0.1);
       this.graphics.fillPoints(this.hexPoints(center), true);
@@ -1598,12 +1252,7 @@ export class HexBoardScene extends Phaser.Scene {
       this.graphics.lineStyle(2, 0xffcf66, 0.95);
       this.graphics.strokePoints(this.hexPoints(center), true);
     }
-    if (isHordeRoute && hordeWarningType !== 'none') {
-      const warningColor = hordeWarningType === 'final' ? 0xff8b69 : 0xf0c867;
-      this.graphics.lineStyle(3, warningColor, 0.9);
-      this.graphics.strokePoints(this.hexPoints(center), true);
-      if (isHordeEntrance && hordeTarget) this.drawHordeEntranceArrow(center, hordeTarget, warningColor);
-    }
+    drawWarning(this.graphics,cell);
     const visionState = visionOverlayState(selectedVision, key);
     if (visionState !== 'none') {
       const points = this.hexPoints(center);
@@ -1630,7 +1279,7 @@ export class HexBoardScene extends Phaser.Scene {
     }
     if (isLegal) this.drawMarker(this.graphics, center, 0x54d7ff, 0.26);
     if (isPath) this.drawMarker(this.graphics, center, 0xffcf66, 0.16);
-    if (effectiveMovementCost(state, tile) === null) this.drawMarker(this.graphics, center, 0x5299c0, 0.16);
+    drawBlocked(this.graphics,cell);
     const checkpointCandidateLegal = checkpointLegalPreview.has(key);
     const checkpointCandidateInvalid = checkpointInvalidPreview.has(key);
     if (checkpointCandidateLegal || checkpointCandidateInvalid) {
@@ -1667,15 +1316,11 @@ export class HexBoardScene extends Phaser.Scene {
       this.addFallbackLabel(`facility:${facility.id}:fallback`, FALLBACK_FACILITY_SYMBOL[facility.type] ?? '□', center.x, center.y, '#d7e5e6', 12);
     }
     if (facility.infected > 0) {
-      this.graphics.lineStyle(3, 0xff665f, 0.95);
-      this.graphics.strokeCircle(center.x, center.y, 15);
       this.addLabel(`facility:${facility.id}:infection`, `!${facility.infected}`, center.x + 15, center.y - 17, '#ff8d82', 8, true);
     }
-    const currentStopped = facility.operationalStatus === 'stopped';
-    const currentRuined = facility.status === 'ruined' || facility.operationalStatus === 'ruined';
-    const projectedStopped = Boolean(projection?.stoppedReason) && !currentStopped && !currentRuined && facility.infected === 0;
-    if (projectedStopped) this.drawForecastWarning(this.graphics, center, facility.id);
-    if (shouldShowUnpoweredFacilityMarker(facility, projection)) {
+    const markers=facilityMarkers(facility,projection);
+    if (markers.warning) this.addLabel(`forecast:${facility.id}:status`, '!', center.x, center.y - 10, '#f0c867', 8, true);
+    if (markers.unpowered) {
       // This pass runs after Fog, so the marker remains visible for player
       // facilities even when their Hex is outside current Player Vision.
       this.addLabel(`facility:${facility.id}:projected-power`, UNPOWERED_FACILITY_MARKER, center.x + 17, center.y - 17, '#ffcf66', 9, true);
@@ -1717,27 +1362,10 @@ export class HexBoardScene extends Phaser.Scene {
       this.addFallbackLabel(`checkpoint:${checkpoint.id}:fallback`, FALLBACK_FACILITY_SYMBOL.checkpoint!, center.x, center.y, '#d7e5e6', 11);
     }
     const role = deriveCheckpointRole(state, checkpoint);
-    const roleColor = role === 'active'
-      ? 0x8ff0d4
-      : role === 'standby'
-        ? 0x79c7ff
-        : role === 'dormant'
-          ? 0xc4a7f5
-          : role === 'remnant'
-            ? 0xd7bd76
-            : role === 'ruined'
-              ? 0xff8d82
-              : 0x9d7f9b;
-    // The branch role is public checkpoint state. A subtle role ring keeps it
-    // legible at a glance without exposing any hidden checkpoint internals.
-    this.graphics.lineStyle(2, roleColor, 0.9);
-    this.graphics.strokeCircle(center.x, center.y, 20);
     const roleMark = role === 'active' ? 'A' : role === 'standby' ? 'S' : role === 'dormant' ? 'D' : role === 'remnant' ? 'R' : role === 'ruined' ? 'X' : '∅';
     this.addLabel(`checkpoint:${checkpoint.id}:role`, roleMark, center.x - 18, center.y - 18, roleLabelColor(role), 8, true);
     if (checkpoint.infected > 0) {
       this.addLabel(`checkpoint:${checkpoint.id}:infection`, `!${checkpoint.infected}`, center.x + 15, center.y + 14, '#ff8d82', 8, true);
-      this.graphics.lineStyle(2, 0xff665f, 0.9);
-      this.graphics.strokeCircle(center.x, center.y, 18);
     }
     if (tileSelected) {
       const roleLabel = t(`checkpointRole.${role}`);
@@ -1762,7 +1390,7 @@ export class HexBoardScene extends Phaser.Scene {
     blockedZombies: ReadonlySet<string>,
     t: ReturnType<typeof createTranslator>,
   ): void {
-    const offset = this.stackUnitOffset(facilityOffset, index, total);
+    const offset = stackUnitOffset(facilityOffset, index, total);
     const position = { x: center.x + offset.x, y: center.y + offset.y + 1 };
     if (!this.boardLodActive() && !this.assetReady(mapUnitAssetLayers(unit).base)) {
       this.addFallbackLabel(`unit:${unit.id}:fallback`, FALLBACK_UNIT_SYMBOL[unit.type] ?? '□', position.x, position.y, '#071019', 8);
@@ -1775,7 +1403,7 @@ export class HexBoardScene extends Phaser.Scene {
       this.graphics.lineStyle(blockedZombies.has(unit.id) || target ? 3 : 2, color, 1);
       this.graphics.strokeCircle(position.x, position.y, 11);
     }
-    if (unit.hp < unit.maxHp) this.drawHealth(this.graphics, position, unit.hp / Math.max(unit.maxHp, 1));
+    if (unit.hp < unit.maxHp) drawHealth(this.graphics, position, unit.hp / Math.max(unit.maxHp, 1));
     if (render.supplyOverlay && !isZombie && !suppliedTiles.has(tileKey)) this.addLabel(`unit:${unit.id}:status`, '⊘', position.x - 15, position.y - 15, '#ef8c7a', 9, true);
     if (!isZombie && (selected || tileSelected)) {
       const unitRecord = unit as unknown as Record<string, unknown>;
@@ -1834,187 +1462,9 @@ export class HexBoardScene extends Phaser.Scene {
     }
   }
 
-  private drawRoadFallback(center: { x: number; y: number }, directions: readonly HexDirection[]): void {
-    const graphics = this.roadFallbackGraphics;
-    graphics.lineStyle(4, 0xd5b568, 0.78);
-    if (directions.length === 0) {
-      graphics.strokeCircle(center.x, center.y, HEX_SIZE * 0.25);
-      return;
-    }
-    for (const direction of directions) {
-      const angle = ROAD_DIRECTION_ANGLE[direction];
-      graphics.lineBetween(center.x, center.y, center.x + Math.cos(angle) * HEX_WIDTH * 0.51, center.y + Math.sin(angle) * HEX_WIDTH * 0.51);
-    }
-  }
-
-  private drawUrbanFallback(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }): void {
-    graphics.lineStyle(2, 0xc7a8ff, 0.82);
-    graphics.strokeCircle(center.x, center.y, HEX_SIZE * 0.8);
-    graphics.fillStyle(0xc7a8ff, 0.26);
-    graphics.fillCircle(center.x, center.y, 3);
-  }
-
-  private drawTerrainPattern(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }, terrain: 'plain' | 'forest' | 'mountain' | 'water'): void {
-    graphics.lineStyle(1, TERRAIN_LINE[terrain], 0.5);
-    if (terrain === 'forest') {
-      for (const offset of [-7, 0, 7]) {
-        graphics.fillStyle(0x83bf86, 0.55);
-        graphics.fillCircle(center.x + offset * 0.45, center.y + (offset % 2 === 0 ? -3 : 4), 2.1);
-        graphics.lineBetween(center.x + offset * 0.45, center.y + 4, center.x + offset * 0.45, center.y + 8);
-      }
-      return;
-    }
-    if (terrain === 'mountain') {
-      graphics.strokePoints([
-        new Phaser.Math.Vector2(center.x - 9, center.y + 6),
-        new Phaser.Math.Vector2(center.x, center.y - 7),
-        new Phaser.Math.Vector2(center.x + 9, center.y + 6),
-      ], false);
-      graphics.lineBetween(center.x - 4, center.y + 1, center.x + 1, center.y + 1);
-      graphics.lineBetween(center.x + 1, center.y + 1, center.x + 5, center.y + 6);
-      return;
-    }
-    if (terrain === 'water') {
-      for (const offset of [-7, 0, 7]) {
-        graphics.beginPath();
-        graphics.moveTo(center.x - 10, center.y + offset);
-        graphics.lineTo(center.x - 3, center.y + offset - 2);
-        graphics.lineTo(center.x + 4, center.y + offset);
-        graphics.lineTo(center.x + 10, center.y + offset - 2);
-        graphics.strokePath();
-      }
-    }
-  }
-
-  private drawTerrainFallbackAtLod(center: { x: number; y: number }, terrain: 'plain' | 'forest' | 'mountain' | 'water'): void {
-    const graphics = this.terrainFallbackGraphics;
-    graphics.fillStyle(TERRAIN_FILL[terrain], 1);
-    graphics.lineStyle(1, TERRAIN_LINE[terrain], 1);
-    graphics.fillPoints(this.hexPoints(center), true);
-    graphics.strokePoints(this.hexPoints(center), true);
-    this.drawTerrainPattern(graphics, center, terrain);
-  }
-
-  private drawFacilityFallbackBase(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }, type: string): void {
-    const color = type === 'checkpoint' ? 0x7ba5b4 : type === 'capital' ? 0xd5c58e : 0xa6c3b2;
-    graphics.fillStyle(color, 0.9);
-    graphics.lineStyle(2, 0x071019, 0.9);
-    if (type === 'capital') {
-      graphics.fillTriangle(center.x, center.y - 14, center.x - 15, center.y + 10, center.x + 15, center.y + 10);
-      graphics.strokeTriangle(center.x, center.y - 14, center.x - 15, center.y + 10, center.x + 15, center.y + 10);
-    } else if (type === 'city') {
-      graphics.fillCircle(center.x, center.y, 13);
-      graphics.strokeCircle(center.x, center.y, 13);
-    } else if (type === 'farm') {
-      graphics.fillTriangle(center.x, center.y - 13, center.x - 13, center.y + 11, center.x + 13, center.y + 11);
-      graphics.strokeTriangle(center.x, center.y - 13, center.x - 13, center.y + 11, center.x + 13, center.y + 11);
-    } else if (type === 'refinery' || type === 'powerPlant' || type === 'windPowerPlant') {
-      graphics.fillCircle(center.x, center.y, 12);
-      graphics.strokeCircle(center.x, center.y, 12);
-      graphics.lineBetween(center.x - 8, center.y, center.x + 8, center.y);
-      graphics.lineBetween(center.x, center.y - 8, center.x, center.y + 8);
-    } else if (type === 'simpleFarm') {
-      graphics.fillTriangle(center.x, center.y - 13, center.x - 13, center.y + 11, center.x + 13, center.y + 11);
-      graphics.strokeTriangle(center.x, center.y - 13, center.x - 13, center.y + 11, center.x + 13, center.y + 11);
-      graphics.lineBetween(center.x - 7, center.y + 6, center.x + 7, center.y + 6);
-    } else if (type === 'civilianDroneBase') {
-      graphics.fillRoundedRect(center.x - 13, center.y - 10, 26, 20, 5);
-      graphics.strokeRoundedRect(center.x - 13, center.y - 10, 26, 20, 5);
-      graphics.strokeCircle(center.x, center.y, 5);
-    } else {
-      graphics.fillRoundedRect(center.x - 13, center.y - 10, 26, 20, 4);
-      graphics.strokeRoundedRect(center.x - 13, center.y - 10, 26, 20, 4);
-      if (type === 'militaryFactory') graphics.lineBetween(center.x - 8, center.y + 7, center.x + 8, center.y - 7);
-    }
-  }
-
-  private drawFacilityStateFallback(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }, layer: string, index: number): void {
-    const color = layer === 'secured' ? 0x3fc9bc : layer === 'unsecured' ? 0xc9b47b : layer === 'stopped' ? 0x9aa8ae : layer === 'infected' ? 0xff665f : 0xdf8080;
-    graphics.lineStyle(layer === 'ruined' ? 3 : 2, color, 0.9);
-    if (layer === 'stopped') graphics.lineBetween(center.x - 12, center.y - 12, center.x + 12, center.y + 12);
-    else if (layer === 'infected') graphics.strokeCircle(center.x, center.y, 16 + index);
-    else if (layer === 'ruined') graphics.lineBetween(center.x - 12, center.y + 12, center.x + 12, center.y - 12);
-    else graphics.strokeCircle(center.x, center.y, 17 + index);
-  }
-
-  private drawCheckpointStateFallback(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }, layer: string, index: number): void {
-    const color = layer === 'operational' ? 0xa4e8ff : layer === 'abandoned' ? 0x9e7895 : layer === 'remnant' ? 0xd5c58e : layer === 'infected' ? 0xff665f : 0xdf8080;
-    graphics.lineStyle(layer === 'ruined' ? 3 : 2, color, 0.9);
-    graphics.strokeRect(center.x - 13 - index, center.y - 10 - index, 26 + index * 2, 20 + index * 2);
-  }
-
-  private drawUnitFallback(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }, unit: UnitState): void {
-    graphics.fillStyle(unitColor(unit), 1);
-    graphics.lineStyle(2, unitLineColor(unit, false, false, false), 1);
-    graphics.fillCircle(center.x, center.y + 1, 9);
-    graphics.strokeCircle(center.x, center.y + 1, 9);
-  }
-
-  private drawUnitSilhouette(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }, unit: UnitState): void {
-    const radius = unit.type === 'hordeZombie' || unit.type === 'soldierZombie' || (unit.type as string) === 'riotZombie' || (unit.type as string) === 'riotPolice' || (unit.type as string) === 'hunterZombie' ? 11 : 9;
-    graphics.fillStyle(unitColor(unit), 0.95);
-    graphics.lineStyle(unit.hordeKind === 'final' ? 3 : 2, unit.hordeKind === 'final' ? 0xffcf66 : 0x071019, 1);
-    if ((unit.type as string) === 'riotZombie') {
-      // Heavy riot silhouette: a broad shield with a central bar remains
-      // readable at the minimum 0.35 zoom even without dedicated art.
-      graphics.fillRoundedRect(center.x - radius, center.y - radius, radius * 2, radius * 2, 6);
-      graphics.strokeRoundedRect(center.x - radius, center.y - radius, radius * 2, radius * 2, 6);
-      graphics.lineBetween(center.x - radius + 2, center.y, center.x + radius - 2, center.y);
-    } else if (unit.type === 'policeZombie') {
-      // Distinct shield-like silhouette for a reanimated Police Unit.  It is
-      // intentionally drawn without a letter so LOD stays legible at 0.35.
-      graphics.fillRoundedRect(center.x - radius, center.y - radius, radius * 2, radius * 2, 4);
-      graphics.strokeRoundedRect(center.x - radius, center.y - radius, radius * 2, radius * 2, 4);
-      graphics.lineBetween(center.x, center.y - radius + 2, center.x, center.y + radius - 2);
-    } else if (unit.type === 'soldierZombie') {
-      // A broad chevron communicates the heavier Soldier Zombie silhouette.
-      graphics.fillTriangle(center.x, center.y - radius, center.x - radius, center.y + radius - 2, center.x, center.y + radius - 6);
-      graphics.fillTriangle(center.x, center.y - radius, center.x, center.y + radius - 6, center.x + radius, center.y + radius - 2);
-      graphics.strokeTriangle(center.x, center.y - radius, center.x - radius, center.y + radius - 2, center.x, center.y + radius - 6);
-      graphics.strokeTriangle(center.x, center.y - radius, center.x, center.y + radius - 6, center.x + radius, center.y + radius - 2);
-    } else if ((unit.type as string) === 'hunterZombie') {
-      // Hunter's forward-leaning silhouette and extended claws remain
-      // distinguishable at the minimum zoom when its PNG is unavailable.
-      graphics.fillTriangle(center.x + 2, center.y - radius, center.x - radius, center.y + radius - 1, center.x + radius, center.y + radius - 1);
-      graphics.strokeTriangle(center.x + 2, center.y - radius, center.x - radius, center.y + radius - 1, center.x + radius, center.y + radius - 1);
-      graphics.lineBetween(center.x - radius + 1, center.y + 2, center.x - radius - 5, center.y + 8);
-      graphics.lineBetween(center.x + radius - 1, center.y + 2, center.x + radius + 5, center.y + 8);
-      graphics.lineBetween(center.x - radius - 5, center.y + 8, center.x - radius - 2, center.y + 5);
-      graphics.lineBetween(center.x + radius + 5, center.y + 8, center.x + radius + 2, center.y + 5);
-    } else if (isBoardZombieUnitType(unit.type)) {
-      graphics.fillTriangle(center.x, center.y - radius, center.x - radius, center.y + radius, center.x + radius, center.y + radius);
-      graphics.strokeTriangle(center.x, center.y - radius, center.x - radius, center.y + radius, center.x + radius, center.y + radius);
-    } else {
-      graphics.fillRect(center.x - radius, center.y - radius, radius * 2, radius * 2);
-      graphics.strokeRect(center.x - radius, center.y - radius, radius * 2, radius * 2);
-    }
-    if (unit.hordeKind === 'periodic' || unit.hordeKind === 'final') {
-      graphics.lineStyle(unit.hordeKind === 'final' ? 3 : 2, unit.hordeKind === 'final' ? 0xffcf66 : 0xffb06b, 0.95);
-      graphics.strokeCircle(center.x, center.y, radius + 4);
-    }
-  }
-
-  private drawHordeMarkerFallback(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }, final: boolean): void {
-    graphics.lineStyle(final ? 3 : 2, final ? 0xffcf66 : 0xffb06b, 0.95);
-    graphics.strokeCircle(center.x, center.y, final ? 14 : 12);
-  }
-
-  private drawForecastWarning(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }, id: string): void {
-    graphics.lineStyle(2, 0xf0c867, 0.9);
-    graphics.strokeTriangle(center.x, center.y - 18, center.x - 7, center.y - 6, center.x + 7, center.y - 6);
-    this.addLabel(`forecast:${id}:status`, '!', center.x, center.y - 10, '#f0c867', 8, true);
-  }
-
   private drawMarker(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }, color: number, alpha: number): void {
     graphics.fillStyle(color, alpha);
     graphics.fillCircle(center.x, center.y, 5);
-  }
-
-  private drawHealth(graphics: Phaser.GameObjects.Graphics, center: { x: number; y: number }, ratio: number): void {
-    graphics.fillStyle(0x071019, 0.9);
-    graphics.fillRect(center.x - 10, center.y + 12, 20, 3);
-    graphics.fillStyle(ratio > 0.5 ? 0x7de0a1 : 0xef9a80, 1);
-    graphics.fillRect(center.x - 10, center.y + 12, Math.max(0, 20 * Math.max(0, Math.min(1, ratio))), 3);
   }
 
   private addFallbackLabel(key: string, text: string, x: number, y: number, color: string, size: number): void {
@@ -2068,29 +1518,6 @@ export class HexBoardScene extends Phaser.Scene {
     this.graphics.strokePath();
   }
 
-  private drawHordeEntranceArrow(
-    center: { x: number; y: number },
-    target: { x: number; y: number },
-    color: number,
-  ): void {
-    const length = Math.hypot(target.x - center.x, target.y - center.y);
-    if (length === 0) return;
-    const dx = (target.x - center.x) / length;
-    const dy = (target.y - center.y) / length;
-    const perpendicularX = -dy;
-    const perpendicularY = dx;
-    const tip = { x: center.x + dx * 11, y: center.y + dy * 11 };
-    const base = { x: center.x - dx * 5, y: center.y - dy * 5 };
-    this.graphics.fillStyle(color, 0.9);
-    this.graphics.fillTriangle(
-      tip.x,
-      tip.y,
-      base.x + perpendicularX * 7,
-      base.y + perpendicularY * 7,
-      base.x - perpendicularX * 7,
-      base.y - perpendicularY * 7,
-    );
-  }
 
   private handleShutdown(): void {
     this.pendingZoom = null;

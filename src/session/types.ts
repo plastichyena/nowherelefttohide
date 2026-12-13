@@ -29,7 +29,7 @@ export const ZERO_HASH = '0'.repeat(64);
 
 export type SessionCommentLocale = 'ja' | 'en';
 
-export type SessionCommand = 'new' | 'status' | 'step' | 'preview' | 'preview-batch' | 'play-turn' | 'save-checkpoint' | 'list-checkpoints' | 'load-checkpoint' | 'query' | 'artifact';
+export type SessionCommand = 'new' | 'status' | 'step' | 'preview' | 'preview-batch' | 'play-turn' | 'save-checkpoint' | 'list-checkpoints' | 'load-checkpoint' | 'query' | 'artifact' | 'board-image';
 
 export interface SessionVersionIdentity {
   appVersion: string;
