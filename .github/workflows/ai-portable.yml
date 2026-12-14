@@ -126,11 +126,7 @@ jobs:
           REPORT="${RUNNER_TEMP}/${{ steps.package.outputs.package_name }}-smoke.json"
           SESSION_ROOT="${RUNNER_TEMP}/${{ steps.package.outputs.package_name }}-sessions"
           node scripts/portable-smoke.mjs --launcher="${ROOT}/run-session.sh" --root="${SESSION_ROOT}" --out="${REPORT}" --seeds=1,7
-          node --input-type=module -e '
-            import { readFileSync } from "node:fs";
-            const report = JSON.parse(readFileSync(process.argv[1], "utf8"));
-            if (report.ok !== true || report.commands.length !== 10 || report.seeds.length !== 2 || report.replayMatched !== true) process.exit(1);
-          ' "${REPORT}"
+          node scripts/verify-portable-smoke.mjs "${REPORT}"
           echo "session_root=${SESSION_ROOT}" >> "${GITHUB_OUTPUT}"
           echo "smoke_report=${REPORT}" >> "${GITHUB_OUTPUT}"
 
@@ -306,8 +302,8 @@ jobs:
           $sessionRoot = Join-Path $env:RUNNER_TEMP '${{ steps.package_windows.outputs.package_name }}-sessions'
           node scripts/portable-smoke.mjs --launcher="$root/run-session.cmd" --root="$sessionRoot" --out="$report" --seeds=1,7
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $smoke = Get-Content -Raw $report | ConvertFrom-Json
-          if (-not $smoke.ok -or $smoke.commands.Count -ne 10 -or $smoke.seeds.Count -ne 2 -or -not $smoke.replayMatched) { throw 'Windows Player smoke report is incomplete' }
+          node scripts/verify-portable-smoke.mjs "$report"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "session_root=$sessionRoot" | Add-Content $env:GITHUB_OUTPUT
           "smoke_report=$report" | Add-Content $env:GITHUB_OUTPUT
 
