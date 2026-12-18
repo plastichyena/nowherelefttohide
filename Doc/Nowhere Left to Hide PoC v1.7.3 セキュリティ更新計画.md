@@ -1,5 +1,7 @@
 # v1.7.3 セキュリティ更新計画・評価
 
+2026-12-18追補: Node同梱版は[公式JSON.parse修正告知](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability)に基づき26.15.1へ更新する。22/24系の既存下限22.24.0/24.24.0は維持する。現在の固定版・下限は現行仕様18.23と`.node-version`を参照し、以下の2026-10-29の実施履歴にある旧Node版は現在の配布基準として扱わない。
+
 調査日: 2026-10-29。基点 `d0b08ccaf5969c00f8d021a2e0c2ff3d880121f3`、作業branch `codex/nlth-v1-7-3-security`。本書は最新承認に従った実施判断と範囲を固定する。実施結果は [受入記録](../validation/v173-final-acceptance.md) に記す。
 
 進行状況更新: 保存メニュー表示の更新漏れを元v1.7.2担当へ戻した後、限定修正完了とユーザーの公開再開承認を受領した。指定patchのhashと原本・統合treeを照合し、git apply --check成功後に取り込んだ。修正後55件・型・build・実ブラウザの成功を[最終受入記録](../validation/v173-final-acceptance.md)に保存した。[引継ぎ記録](../validation/v173-score-save-status-handoff.md)と修正前1304成功/11skipの証跡は履歴として保持し、修正後の全体回帰成功とはしない。以下の承認済み公開手順を再開する。

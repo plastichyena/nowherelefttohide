@@ -3955,7 +3955,9 @@ v1.7.0以前の通常Save、v1.7.1以前のSession/Checkpoint/実行Replay/公�
 
 開発/ビルド用Viteは6.4.5、PostCSS経由source-map-jsは1.2.2へ更新する。開発サーバーの既定待受は127.0.0.1とし、必要時だけ明示的なhost指定でLANを有効にする。Phaser、fflate、既存ゲーム数値は変更しない。Vitest/mocker/tinypoolの成立条件付きaudit指摘は残るため、全依存の安全性やauditゼロを保証しない。
 
-Player portableには指定したNode実体を同梱する。assemblyは実行ファイルの版を検査し、22.24.0以上の22系、24.24.0以上の24系、26.15.0以上の26系の安定版だけを許可する。checkout/CI・配布ビルドの固定版は`.node-version`の26.15.0。OS全体のNodeを変更せず、既存ZIPも自動更新しない。最低版の引上げと同梱物更新はゲームのSchema変更とは別である。
+Player portableには指定したNode実体を同梱する。assemblyは実行ファイルの版を検査し、22.24.0以上の22系、24.24.0以上の24系、26.15.1以上の26系の安定版だけを許可する。checkout/CI・配布ビルドの固定版は`.node-version`の26.15.1。OS全体のNodeを変更せず、既存ZIPも自動更新しない。最低版の引上げと同梱物更新はゲームのSchema変更とは別である。
+
+2026-12-18追補: [Node公式のJSON.parse修正告知](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability)に基づき26系の下限と固定版を26.15.1へ更新した。22/24系の既存下限は維持する。26.15.0拒否テストの修正前失敗・修正後成功、実26.15.0のassembly拒否（出力未作成）、公式SHA256照合済み26.15.1のWindows assembly、ZIP展開後ランチャー起動を確認。26.15.1で型検査・build・セキュリティ関連6テスト、配布ランチャー入口の12コマンド、Seed 1/7終局（15/16行動）と再実行一致が成功した。npm ciは分離worktreeで成功したが、端末Node26.15.0に対するengine警告とesbuild install-script抑止警告があり、その後の実build成功と区別して記録する。端末のNode/npmとRTTは変更していない。Linux実機、全ゲーム回帰、GitHub CI・配布生成結果は未確認。CI監視・待機・後追い、タグ作成・GitHub Release手動公開は行わない。
 
 lockでは実tarballと記載versionの不一致3件だけを整合し、Vite/source-map-js以外の不要更新を避ける。基点と同じpackage/lockの新品コピーで今回のnpm ciは成功し、元のEUSAGEは再現していない。以前の失敗原因を確定したとはしない。元checkoutでの再導入は行わない。
 
